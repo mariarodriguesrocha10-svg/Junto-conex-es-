@@ -196,7 +196,21 @@ export async function POST(req, { params }) {
                                where q.status='denunciada' order by q.created_at`);
       const mail = await q("select id,text,read,created_at from jc_mail order by created_at desc limit 50");
       const posts = await q("select id,text from jc_posts where done=false order by created_at");
-      return ok({ round, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participants, pending, reports, mail, posts });
+      const ever = await q("select distinct chooser from jc_choices");
+      const everSet = new Set(ever.map(r => r.chooser));
+      const entered = participants.filter(p => p.consented);
+      const lastRound = round.open ? round.number : round.number;
+      const inLast = lastRound > 0 ? (await q("select count(*)::int as n from jc_choices where round=$1", [lastRound]))[0].n : 0;
+      const participation = {
+        total: participants.length,
+        entered: entered.length,
+        rounds: round.number,
+        lastRound, inLast,
+        everCount: entered.filter(p => everSet.has(p.id)).length,
+        notEntered: participants.filter(p => !p.consented).map(p => p.name),
+        neverParticipated: round.number > 0 ? entered.filter(p => !everSet.has(p.id)).map(p => p.name) : [],
+      };
+      return ok({ round, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
     }
     if (action === "add_people") {
       const names = String(body.names || "").split(/\n|,/).map(n => clean(n, 40)).filter(Boolean).slice(0, 100);

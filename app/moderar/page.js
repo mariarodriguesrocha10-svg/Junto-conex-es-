@@ -71,6 +71,21 @@ export default function Moderar() {
         {created.map(c => <div key={c.code} className="msg">{invite(c.name, c.code)}<div className="row" style={{ marginTop: 6 }}><button className="btn small ghost" onClick={() => copyText(invite(c.name, c.code)).then(() => show("Copiado"))}>Copiar</button></div></div>)}</div>}
     </div>
 
+    {d.participants.length > 0 && (() => {
+      const P = d.participation; const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+      const Bar = ({ label, a, b }) => (<div style={{ margin: "10px 0" }}>
+        <div className="row" style={{ justifyContent: "space-between" }}><span>{label}</span><b>{pct(a, b)}% <span className="note">({a} de {b})</span></b></div>
+        <div style={{ height: 10, background: "var(--bg)", borderRadius: 99, overflow: "hidden" }}><div style={{ width: pct(a, b) + "%", height: "100%", background: "var(--rose)" }} /></div></div>);
+      return (<div className="card"><h2>Participação</h2>
+        <Bar label="Entraram no app" a={P.entered} b={P.total} />
+        {P.rounds > 0 && <Bar label={`Participaram da rodada ${P.lastRound}`} a={P.inLast} b={P.entered} />}
+        {P.rounds > 0 && <Bar label="Já participaram de alguma rodada" a={P.everCount} b={P.entered} />}
+        {P.notEntered.length > 0 && <details style={{ marginTop: 8 }}><summary className="note" style={{ cursor: "pointer" }}>Ainda não entraram ({P.notEntered.length})</summary><p>{P.notEntered.join(", ")}</p></details>}
+        {P.neverParticipated.length > 0 && <details style={{ marginTop: 8 }}><summary className="note" style={{ cursor: "pointer" }}>Entraram, mas nunca participaram de uma rodada ({P.neverParticipated.length})</summary><p>{P.neverParticipated.join(", ")}</p></details>}
+        <p className="note" style={{ marginTop: 8 }}>Escolher "ninguém desta vez" também conta como participar. Quem escolheu quem continua secreto.</p>
+      </div>);
+    })()}
+
     <div className="card"><h2>Rodada do match</h2>
       {d.round.open ? (<>
         <p>Rodada {d.round.number} aberta{d.round.endsLabel ? ` até as ${d.round.endsLabel}. Ela fecha sozinha nesse horário e avisa os matches.` : "."}</p>
