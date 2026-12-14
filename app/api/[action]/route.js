@@ -134,7 +134,7 @@ export async function POST(req, { params }) {
     if (action === "admin_logout") { await clearSession("jc_a"); return ok(); }
 
     // ---------- participante ----------
-    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_guess", "mission_join"];
+    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_optin"];
     if (participantActions.includes(action)) {
       const me = await participant();
       if (!me) return fail("Entre com seu código.", 401);
@@ -169,9 +169,8 @@ export async function POST(req, { params }) {
                                    where x.round=$1 and x.team=$2 and x.participant<>$3 order by p.name`, [mission.number, a[0].team, me.id]);
             myMission = { text: a[0].mission, mates: mates.map(m => m.name) };
           }
-          myGuesses = await q("select a, b from jc_mission_guess where round=$1 and guesser=$2", [mission.number, me.id]);
-          mission.joined = Boolean((await q("select 1 from jc_mission_join where round=$1 and participant=$2", [mission.number, me.id]))[0]);
         }
+        mission.optin = Boolean((await q("select 1 from jc_mission_optin where participant=$1", [me.id]))[0]);
         return ok({ anon, inRound, partner, mission: { ...mission, result: mission.phase === "revelado" ? mission.result : "" }, myMission, myGuesses,
           name: me.name, consented: Boolean(me.consented_at), round, lastClosed,
           choice: choice[0] ? (choice[0].chosen ?? "ninguem") : null,
@@ -225,28 +224,9 @@ export async function POST(req, { params }) {
         if (!r[0]) return fail("Mensagem não encontrada.");
         return ok();
       }
-      if (action === "mission_join") {
-        const m = await missionInfo();
-        if (m.phase !== "inscricao") return fail("As inscrições não estão abertas agora.");
-        if (body.join) await q("insert into jc_mission_join(round,participant) values($1,$2) on conflict do nothing", [m.number, me.id]);
-        else await q("delete from jc_mission_join where round=$1 and participant=$2", [m.number, me.id]);
-        return ok();
-      }
-      if (action === "mission_guess") {
-        const m = await missionInfo();
-        if (m.phase !== "palpite") return fail("Os palpites não estão abertos agora.");
-        const ids = new Set((await q("select id from jc_participants")).map(r => r.id));
-        const list = Array.isArray(body.guesses) ? body.guesses : [];
-        let rows = [];
-        if (m.mode === "agente") {
-          rows = [...new Set(list.map(x => parseInt(x, 10)))].filter(x => ids.has(x) && x !== me.id).slice(0, Math.max(m.agents, 1)).map(a => [a, null]);
-        } else {
-          rows = list.map(p => [parseInt(p?.[0], 10), parseInt(p?.[1], 10)]).filter(([a, b]) => ids.has(a) && ids.has(b) && a !== b)
-            .map(([a, b]) => (a < b ? [a, b] : [b, a])).slice(0, 3);
-        }
-        if (!rows.length) return fail("Escolha seu palpite.");
-        await q("delete from jc_mission_guess where round=$1 and guesser=$2", [m.number, me.id]);
-        for (const [a, b] of rows) await q("insert into jc_mission_guess(round,guesser,a,b) values($1,$2,$3,$4)", [m.number, me.id, a, b]);
+      if (action === "mission_optin") {
+        if (body.on) await q("insert into jc_mission_optin(participant) values($1) on conflict do nothing", [me.id]);
+        else await q("delete from jc_mission_optin where participant=$1", [me.id]);
         return ok();
       }
       if (action === "mail") {
@@ -292,10 +272,9 @@ export async function POST(req, { params }) {
         neverParticipated: round.number > 0 ? entered.filter(p => !everSet.has(p.id)).map(p => p.name) : [],
       };
       const mission = await missionInfo();
-      const missionJoined = mission.phase ? (await q("select count(*)::int as n from jc_mission_join where round=$1", [mission.number]))[0].n : 0;
-      const missionGuessers = mission.phase ? (await q("select count(distinct guesser)::int as n from jc_mission_guess where round=$1", [mission.number]))[0].n : 0;
-      const missionLists = { agente: (await missionList("agente")).join("\n"), dupla: (await missionList("dupla")).join("\n") };
-      return ok({ round, anon: await anonInfo(), mission, missionJoined, missionGuessers, missionLists, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
+      const missionOptins = (await q("select count(*)::int as n from jc_mission_optin"))[0].n;
+      const missionList_ = (await missionList("dupla")).join("\n");
+      return ok({ round, anon: await anonInfo(), mission, missionOptins, missionList: missionList_, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
     }
     if (action === "add_people") {
       const names = String(body.names || "").split(/\n|,/).map(n => clean(n, 40)).filter(Boolean).slice(0, 100);
@@ -391,110 +370,50 @@ export async function POST(req, { params }) {
       return ok();
     }
     if (action === "missions_save") {
-      const mode = body.mode === "dupla" ? "dupla" : "agente";
       const text = String(body.text || "").split("\n").map(x => clean(x, 200)).filter(Boolean).slice(0, 100).join("\n");
       if (!text) return fail("A lista precisa ter pelo menos uma missão.");
-      await setSetting("missions_" + mode, text);
-      return ok();
-    }
-    if (action === "mission_open") {
-      const m = await missionInfo();
-      if (m.phase && m.phase !== "revelado") return fail("Já tem uma missão em andamento.");
-      const mode = body.mode === "dupla" ? "dupla" : "agente";
-      await setSetting("mission_round", m.number + 1);
-      await setSetting("mission_mode", mode);
-      await setSetting("mission_phase", "inscricao");
-      await setSetting("mission_agents", mode === "agente" ? Math.min(Math.max(parseInt(body.agents, 10) || 3, 1), 10) : 0);
-      await setSetting("mission_result", "");
-      await post(mode === "agente"
-        ? "🕵️ Vai rolar missão secreta, com agentes infiltrados! Quem quiser participar, entre no app e toque em \"Quero participar\". Ninguém vê quem se inscreveu, nem a moderadora."
-        : "🤝 Vai rolar missão em dupla! Quem quiser participar, entre no app e toque em \"Quero participar\". Ninguém vê quem se inscreveu, nem a moderadora.");
-      return ok();
-    }
-    if (action === "mission_cancel") {
-      const m = await missionInfo();
-      if (m.phase !== "inscricao") return fail("Não há inscrições abertas.");
-      await setSetting("mission_phase", "");
+      await setSetting("missions_dupla", text);
       return ok();
     }
     if (action === "mission_start") {
       const m = await missionInfo();
-      if (m.phase !== "inscricao") return fail("Abra as inscrições primeiro.");
-      const mode = m.mode;
-      const ids = shuffle((await q("select participant as id from jc_mission_join where round=$1", [m.number])).map(r => r.id));
-      const missions = shuffle([...(await missionList(mode))]);
-      const next = m.number;
-      const notices = [];
-      let agents = 0;
-      if (mode === "agente") {
-        agents = Math.min(m.agents || 3, Math.max(ids.length - 2, 0));
-        if (agents < 1) return fail("Precisa de pelo menos 3 inscritos.");
-        for (let i = 0; i < agents; i++) {
-          const text = missions[i % missions.length];
-          await q("insert into jc_mission_assign(round,participant,team,mission) values($1,$2,$3,$4)", [next, ids[i], i, text]);
-          notices.push([ids[i], `🕵️ Você é agente secreto nesta rodada! Sua missão: ${text} Cumpra no grupo sem ninguém perceber.`]);
+      if (m.phase === "jogo") return fail("Já tem missões em andamento. Revele antes de sortear de novo.");
+      const ids = shuffle((await q("select participant as id from jc_mission_optin")).map(r => r.id));
+      if (ids.length < 2) return fail("Precisa de pelo menos 2 pessoas que toparam as missões.");
+      const missions = shuffle([...(await missionList("dupla"))]);
+      const next = m.number + 1;
+      const teams = [];
+      for (let i = 0; i + 1 < ids.length; i += 2) teams.push([ids[i], ids[i + 1]]);
+      if (ids.length % 2) teams[teams.length - 1].push(ids[ids.length - 1]);
+      const names = Object.fromEntries((await q("select id,name from jc_participants where id = any($1)", [ids])).map(r => [r.id, r.name]));
+      for (let t = 0; t < teams.length; t++) {
+        const text = missions[t % missions.length];
+        for (const pid of teams[t]) {
+          await q("insert into jc_mission_assign(round,participant,team,mission) values($1,$2,$3,$4)", [next, pid, t, text]);
+          const others = teams[t].filter(x => x !== pid).map(x => names[x]).join(" e ");
+          await q("insert into jc_notices(participant,text) values($1,$2)", [pid, `🤝 Missão em dupla! O app sorteou você com ${others}. A missão de vocês: ${text} Combinem no privado e cumpram no grupo, de um jeito natural.`]);
         }
-      } else {
-        if (ids.length < 4) return fail("Precisa de pelo menos 4 inscritos.");
-        const teams = [];
-        for (let i = 0; i + 1 < ids.length; i += 2) teams.push([ids[i], ids[i + 1]]);
-        if (ids.length % 2) teams[teams.length - 1].push(ids[ids.length - 1]);
-        const names = Object.fromEntries((await q("select id,name from jc_participants where id = any($1)", [ids])).map(r => [r.id, r.name]));
-        for (let t = 0; t < teams.length; t++) {
-          const text = missions[t % missions.length];
-          for (const pid of teams[t]) {
-            await q("insert into jc_mission_assign(round,participant,team,mission) values($1,$2,$3,$4)", [next, pid, t, text]);
-            const others = teams[t].filter(x => x !== pid).map(x => names[x]).join(" e ");
-            notices.push([pid, `🤝 Missão em dupla! O app sorteou você com ${others}. A missão de vocês: ${text} Combinem no privado e cumpram no grupo sem ninguém perceber.`]);
-          }
-        }
-        agents = teams.length;
       }
-      for (const [pid, text] of notices) await q("insert into jc_notices(participant,text) values($1,$2)", [pid, text]);
+      await setSetting("mission_round", next);
+      await setSetting("mission_mode", "dupla");
       await setSetting("mission_phase", "jogo");
-      await setSetting("mission_agents", agents);
-      await post(mode === "agente"
-        ? `🕵️ Começou a missão secreta! O app sorteou ${agents} ${agents === 1 ? "agente infiltrado" : "agentes infiltrados"} entre os inscritos, cada um com uma missão. Fique de olho nas conversas: depois, no app, todo mundo vai tentar descobrir quem são.`
-        : `🤝 Começou a missão em dupla! O app sorteou ${agents} duplas entre os inscritos, e cada uma tem uma missão secreta para cumprir aqui no grupo. Fique de olho: depois, no app, todo mundo vai tentar adivinhar quem estava junto.`);
-      return ok();
-    }
-    if (action === "mission_guesses") {
-      const m = await missionInfo();
-      if (m.phase !== "jogo") return fail("A missão não está em andamento.");
-      await setSetting("mission_phase", "palpite");
-      await post(m.mode === "agente"
-        ? `🔎 Fim das missões! Agora é com vocês: entrem no app e digam quem acham que eram os ${m.agents} agentes. Os palpites são secretos.`
-        : `🔎 Fim das missões! Agora é com vocês: entrem no app e digam quais pessoas acham que formavam dupla. Os palpites são secretos.`);
-      return ok();
+      await setSetting("mission_agents", teams.length);
+      await setSetting("mission_result", "");
+      await post("😉 Quem topou as missões, dá uma olhadinha no app.");
+      return ok({ teams: teams.length });
     }
     if (action === "mission_reveal") {
       const m = await missionInfo();
-      if (m.phase !== "palpite") return fail("Abra os palpites antes de revelar.");
-      const assign = await q(`select x.participant, x.team, x.mission, p.name from jc_mission_assign x join jc_participants p on p.id=x.participant
+      if (m.phase !== "jogo") return fail("Não há missões em andamento.");
+      const assign = await q(`select x.team, x.mission, p.name from jc_mission_assign x join jc_participants p on p.id=x.participant
                               where x.round=$1 order by x.team, p.name`, [m.number]);
-      const guesses = await q("select g.guesser, g.a, g.b, p.name from jc_mission_guess g join jc_participants p on p.id=g.guesser where g.round=$1", [m.number]);
-      const teamOf = Object.fromEntries(assign.map(a => [a.participant, a.team]));
-      const hits = {}; const score = {};
-      for (const g of guesses) {
-        const right = m.mode === "agente" ? g.a in teamOf && g.guesser !== g.a : (g.a in teamOf && g.b in teamOf && teamOf[g.a] === teamOf[g.b] && g.guesser !== g.a && g.guesser !== g.b);
-        if (!right) continue;
-        const key = m.mode === "agente" ? g.a : teamOf[g.a];
-        hits[key] = (hits[key] || 0) + 1;
-        score[g.name] = (score[g.name] || 0) + 1;
-      }
-      const vezes = n => (n === 1 ? "1 pessoa" : `${n} pessoas`);
-      let lines = [];
-      if (m.mode === "agente") {
-        lines.push("🕵️ Revelação dos agentes secretos!");
-        for (const a of assign) lines.push(`• ${a.name}: "${a.mission}" ${hits[a.participant] ? `(descoberto por ${vezes(hits[a.participant])})` : "(ninguém descobriu! 🏆)"}`);
-      } else {
-        lines.push("🤝 Revelação das duplas!");
-        const teams = {};
-        for (const a of assign) (teams[a.team] ||= { names: [], mission: a.mission }).names.push(a.name);
-        for (const [t, v] of Object.entries(teams)) lines.push(`• ${v.names.length > 2 ? v.names.slice(0, -1).join(", ") + " e " + v.names.at(-1) : v.names.join(" e ")}: "${v.mission}" ${hits[t] ? `(${vezes(hits[t])} acertaram)` : "(ninguém adivinhou! 🏆)"}`);
-      }
-      const best = Math.max(0, ...Object.values(score));
-      if (best > 0) { const w = Object.keys(score).filter(k => score[k] === best); lines.push(`🔎 ${w.length > 1 ? "Melhores detetives" : "Melhor detetive"}: ${w.length > 1 ? w.slice(0, -1).join(", ") + " e " + w.at(-1) : w[0]}, com ${best} ${best === 1 ? "acerto" : "acertos"}.`); }
+      const teams = {};
+      for (const a of assign) (teams[a.team] ||= { names: [], mission: a.mission }).names.push(a.name);
+      const list = Object.values(teams);
+      const join = n => (n.length > 2 ? n.slice(0, -1).join(", ") + " e " + n.at(-1) : n.join(" e "));
+      const lines = [`🤝 Surpresa! Nos últimos dias, ${list.length === 1 ? "uma dupla estava" : `${list.length} duplas estavam`} em missão secreta aqui no grupo:`];
+      for (const v of list) lines.push(`• ${join(v.names)}: "${v.mission}"`);
+      lines.push("Alguém percebeu? 😄");
       const text = lines.join("\n");
       await setSetting("mission_result", text);
       await setSetting("mission_phase", "revelado");

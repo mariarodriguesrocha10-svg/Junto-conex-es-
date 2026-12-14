@@ -15,7 +15,7 @@ export default function Moderar() {
   const [showCodes, setShowCodes] = useState(false);
   const [chg, setChg] = useState({ old: "", password: "" });
   const [hours, setHours] = useState("0");
-  const [mMode, setMMode] = useState("agente"); const [mAgents, setMAgents] = useState("3"); const [mList, setMList] = useState(null);
+  const [mList, setMList] = useState(null);
   const [aKind, setAKind] = useState("cantada"); const [aPairs, setAPairs] = useState(false); const [aDest, setADest] = useState("grupo");
 
   const show = m => { setToast(m); clearTimeout(show._t); show._t = setTimeout(() => setToast(""), 2800); };
@@ -114,30 +114,17 @@ export default function Moderar() {
         <button className="btn lav" onClick={() => act("anon_open", { kind: aKind, dest: aDest, pairs: aKind === "elogio" && aPairs }, "Rodada anônima aberta")}>Abrir rodada</button></>)}
     </div>
 
-    <div className="card"><h2>Missão secreta</h2>
-      {(!d.mission.phase || d.mission.phase === "revelado") && (<>
-        <p>Escolha o formato da rodada. As pessoas se inscrevem pelo app, e ninguém vê quem se inscreveu, nem você.</p>
-        <div className="row" style={{ margin: "8px 0" }}>
-          <button className={`btn small ${mMode === "agente" ? "" : "ghost"}`} onClick={() => setMMode("agente")}>🕵️ Agentes secretos</button>
-          <button className={`btn small ${mMode === "dupla" ? "" : "ghost"}`} onClick={() => setMMode("dupla")}>🤝 Missão em dupla</button></div>
-        <p className="note">{mMode === "agente" ? "O app sorteia alguns agentes entre os inscritos, cada um com uma missão. No fim, o grupo tenta descobrir quem eram." : "O app sorteia duplas entre os inscritos, e cada dupla combina no privado como cumprir a missão. No fim, o grupo tenta adivinhar as duplas."}</p>
-        {mMode === "agente" && <div className="row" style={{ margin: "8px 0" }}><span>Quantos agentes:</span><select value={mAgents} onChange={e => setMAgents(e.target.value)} style={{ width: "auto" }}>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}</option>)}</select></div>}
-        <button className="btn lav" onClick={() => act("mission_open", { mode: mMode, agents: mAgents }, "Inscrições abertas")}>Abrir inscrições</button>
-        {d.mission.phase === "revelado" && <p className="note" style={{ marginTop: 10 }}>A última rodada já foi revelada.</p>}</>)}
-      {d.mission.phase === "inscricao" && (<>
-        <p><b>{d.missionJoined}</b> {d.missionJoined === 1 ? "pessoa inscrita" : "pessoas inscritas"} na {d.mission.mode === "dupla" ? "missão em dupla" : "missão dos agentes"}. Quando achar que já tem gente suficiente, sorteie.</p>
-        <div className="row"><button className="btn" onClick={() => act("mission_start", {}, "Sorteio feito: cada um já recebeu a missão no app")}>Sortear e começar</button>
-          <button className="btn ghost" onClick={() => act("mission_cancel", {}, "Inscrições canceladas")}>Cancelar</button></div></>)}
-      {d.mission.phase === "jogo" && (<>
-        <p>{d.mission.mode === "dupla" ? `${d.mission.agents} duplas` : `${d.mission.agents} ${d.mission.agents === 1 ? "agente" : "agentes"}`} cumprindo missões no grupo. Você não vê quem são. Quando achar que deu tempo, abra os palpites.</p>
-        <button className="btn" onClick={() => act("mission_guesses", {}, "Palpites abertos")}>Abrir palpites</button></>)}
-      {d.mission.phase === "palpite" && (<>
-        <p><b>{d.missionGuessers}</b> {d.missionGuessers === 1 ? "pessoa já deu palpite" : "pessoas já deram palpite"}.</p>
-        <button className="btn" onClick={() => act("mission_reveal", {}, "Resultado pronto para colar no grupo")}>Revelar resultado</button></>)}
-      <details style={{ marginTop: 12 }} onToggle={e => { if (e.target.open && !mList) setMList({ ...d.missionLists }); }}><summary className="note" style={{ cursor: "pointer" }}>Editar a lista de missões</summary>
-        {mList && ["agente", "dupla"].map(k => <div key={k} className="field"><span>{k === "agente" ? "Missões dos agentes (uma por linha)" : "Missões das duplas (uma por linha)"}</span>
-          <textarea style={{ minHeight: 160 }} value={mList[k]} onChange={e => setMList({ ...mList, [k]: e.target.value })} />
-          <button className="btn small ghost" style={{ marginTop: 6 }} onClick={() => act("missions_save", { mode: k, text: mList[k] }, "Lista salva")}>Salvar</button></div>)}
+    <div className="card"><h2>Missão em dupla</h2>
+      {d.mission.phase === "jogo" ? (<>
+        <p>{d.mission.agents} {d.mission.agents === 1 ? "dupla está" : "duplas estão"} em missão. Você não vê quem são. Quando achar que deu tempo, revele de surpresa no grupo.</p>
+        <button className="btn" onClick={() => act("mission_reveal", {}, "Revelação pronta para colar no grupo")}>Revelar as duplas</button></>)
+        : (<>
+        <p><b>{d.missionOptins}</b> {d.missionOptins === 1 ? "pessoa topou" : "pessoas toparam"} participar. O app sorteia duplas entre elas, e cada dupla recebe uma missão leve para movimentar a conversa. Ninguém precisa saber que tem missão rolando.</p>
+        <button className="btn lav" onClick={() => act("mission_start", {}, "Duplas sorteadas: cada uma já recebeu a missão no app")}>Sortear duplas</button></>)}
+      <details style={{ marginTop: 12 }} onToggle={e => { if (e.target.open && mList === null) setMList(d.missionList); }}><summary className="note" style={{ cursor: "pointer" }}>Editar a lista de missões</summary>
+        {mList !== null && <div className="field"><span>Uma missão por linha</span>
+          <textarea style={{ minHeight: 180 }} value={mList} onChange={e => setMList(e.target.value)} />
+          <button className="btn small ghost" style={{ marginTop: 6 }} onClick={() => act("missions_save", { text: mList }, "Lista salva")}>Salvar</button></div>}
       </details>
     </div>
 
