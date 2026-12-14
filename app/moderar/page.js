@@ -1,0 +1,114 @@
+"use client";
+import { useEffect, useState } from "react";
+import { api, copyText } from "../../lib/client";
+
+function Shell({ children, toast }) {
+  return (<><div className="wrap"><header><h1>Juntô <span>Conexões</span></h1><div className="who">Moderadora</div></header>{children}</div>{toast && <div className="toast">{toast}</div>}</>);
+}
+
+export default function Moderar() {
+  const [status, setStatus] = useState(null);
+  const [d, setD] = useState(null);
+  const [pw, setPw] = useState(""); const [pw2, setPw2] = useState(""); const [err, setErr] = useState("");
+  const [names, setNames] = useState(""); const [created, setCreated] = useState([]);
+  const [toast, setToast] = useState("");
+  const [showCodes, setShowCodes] = useState(false);
+  const [chg, setChg] = useState({ old: "", password: "" });
+
+  const show = m => { setToast(m); clearTimeout(show._t); show._t = setTimeout(() => setToast(""), 2800); };
+  async function load() {
+    const s = await api("status"); setStatus(s);
+    if (s.ok && s.admin) { const r = await api("admin_data"); if (r.ok) setD(r); }
+  }
+  useEffect(() => { load(); }, []);
+  async function act(action, body, msg) {
+    const r = await api(action, body);
+    if (r.ok) { if (msg) show(msg); await load(); return r; }
+    show(r.error); return null;
+  }
+
+
+  if (!status) return <Shell toast={toast}><p className="note">Carregando…</p></Shell>;
+  if (!status.ok) return <Shell toast={toast}><div className="card"><h2>Falta conectar o banco de dados</h2>
+    <p>No painel da Vercel, abra este projeto, vá em <b>Storage</b>, escolha <b>Supabase</b> e clique em <b>Connect</b>. Depois, em <b>Deployments</b>, clique em <b>Redeploy</b>.</p></div></Shell>;
+
+  if (!status.setup) return <Shell toast={toast}><form className="card" onSubmit={async e => {
+    e.preventDefault(); setErr("");
+    if (pw !== pw2) { setErr("As senhas não são iguais."); return; }
+    const r = await api("setup", { password: pw }); if (r.ok) load(); else setErr(r.error);
+  }}><h2>Bem-vinda, moderadora</h2>
+    <p>Crie a sua senha. Só você vai conhecer essa senha, e é ela que abre este painel.</p>
+    <div className="field"><span>Senha (mínimo 8 caracteres)</span><input type="password" value={pw} onChange={e => setPw(e.target.value)} /></div>
+    <div className="field"><span>Repita a senha</span><input type="password" value={pw2} onChange={e => setPw2(e.target.value)} /></div>
+    {err && <div className="err">{err}</div>}<button className="btn">Criar senha e entrar</button></form></Shell>;
+
+  if (!status.admin) return <Shell toast={toast}><form className="card" onSubmit={async e => {
+    e.preventDefault(); setErr(""); const r = await api("admin_login", { password: pw }); if (r.ok) load(); else setErr(r.error);
+  }}><h2>Entrar como moderadora</h2>
+    <div className="field"><input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="Sua senha" /></div>
+    {err && <div className="err">{err}</div>}<button className="btn">Entrar</button></form></Shell>;
+
+  if (!d) return <Shell toast={toast}><p className="note">Carregando…</p></Shell>;
+  const site = typeof window !== "undefined" ? window.location.origin : "";
+  const invite = (n, c) => `Oi, ${n}! 🌻 Seu acesso ao Juntô Conexões (match secreto e perguntas anônimas do grupo):\n${site}\nSeu código pessoal: ${c}\nNão passe para ninguém, ele é só seu.`;
+
+  return (<Shell toast={toast}>
+    <div className="card"><h2>Resumo</h2><div className="stats">
+      <div className="stat"><b>{d.stats.participants}</b><small>participantes</small></div>
+      <div className="stat"><b>{d.stats.choices}</b><small>escolhas na rodada {d.round.number}</small></div>
+      <div className="stat"><b>{d.stats.matches}</b><small>matches na rodada {d.stats.lastClosed || "-"}</small></div></div>
+      <p className="note" style={{ marginTop: 10 }}>Você vê quantas escolhas e matches houve. Quem escolheu quem não aparece aqui.</p></div>
+
+    <div className="card"><h2>Rodada do match</h2>
+      <p>Rodada {d.round.number}: {d.round.open ? "aberta. Encerre quando quiser revelar os matches (sugestão: domingo)." : "encerrada. Os matches já foram avisados em segredo."}</p>
+      {d.round.open ? <button className="btn" onClick={() => window.confirm("Encerrar a rodada e avisar os matches?") && act("round_close", {}, "Rodada encerrada")}>Encerrar e revelar matches</button>
+        : <button className="btn lav" onClick={() => act("round_open", {}, "Nova rodada aberta")}>Abrir rodada {d.round.number + 1}</button>}
+    </div>
+
+    <div className="card"><h2>Perguntas para aprovar ({d.pending.length})</h2>
+      {d.pending.length === 0 && <p>Nada esperando. 🌿</p>}
+      {d.pending.map(q => <div key={q.id} className="msg"><span className="tag">Pergunta</span> para <b>{q.recipient}</b><div style={{ margin: "6px 0" }}>“{q.text}”</div>
+        <div className="row"><button className="btn small alt" onClick={() => act("approve", { id: q.id }, "Aprovada e entregue")}>Aprovar</button>
+          <button className="btn small ghost" onClick={() => act("reject", { id: q.id }, "Recusada")}>Recusar</button></div></div>)}
+    </div>
+
+    {d.reports.length > 0 && <div className="card"><h2>Denúncias ({d.reports.length})</h2>
+      {d.reports.map(q => <div key={q.id} className="msg rose"><span className="tag">Denúncia</span> de <b>{q.recipient}</b><div style={{ margin: "6px 0" }}>“{q.text}”</div>
+        <div className="row"><button className="btn small alt" onClick={() => act("warn", { id: q.id }, "Quem enviou recebeu uma advertência")}>Advertir quem enviou</button>
+          <button className="btn small ghost" onClick={() => act("archive", { id: q.id }, "Arquivada")}>Arquivar</button></div></div>)}
+      <p className="note">A advertência chega a quem enviou sem que você ou a pessoa denunciante saibam quem é.</p></div>}
+
+    <div className="card"><h2>Pronto para colar no grupo ({d.posts.length})</h2>
+      {d.posts.length === 0 && <p>Respostas autorizadas e avisos de rodada aparecem aqui.</p>}
+      {d.posts.map(p => <div key={p.id} className="msg sage">{p.text}<div className="row" style={{ marginTop: 8 }}>
+        <button className="btn small ghost" onClick={() => copyText(p.text).then(() => show("Copiado"))}>Copiar</button>
+        <button className="btn small ghost" onClick={() => act("post_done", { id: p.id })}>Já colei</button></div></div>)}
+    </div>
+
+    <div className="card"><h2>Correio ({d.mail.filter(m => !m.read).length} novo)</h2>
+      {d.mail.length === 0 && <p>Nenhuma mensagem.</p>}
+      {d.mail.map(m => <div key={m.id} className="msg" style={{ opacity: m.read ? .6 : 1 }}>{m.text}
+        {!m.read && <div className="row" style={{ marginTop: 6 }}><button className="btn small ghost" onClick={() => act("mail_read", { id: m.id })}>Marcar como lida</button></div>}</div>)}
+    </div>
+
+    <div className="card"><h2>Participantes</h2>
+      <p>Escreva um primeiro nome por linha. O app cria um código pessoal para cada pessoa.</p>
+      <textarea value={names} onChange={e => setNames(e.target.value)} placeholder={"Ana\nBruno\nCarla"} />
+      <div className="row" style={{ marginTop: 8 }}><button className="btn" onClick={async () => { const r = await act("add_people", { names }, "Participantes cadastrados"); if (r) { setCreated(r.created); setNames(""); } }}>Cadastrar</button></div>
+      {created.length > 0 && <div style={{ marginTop: 10 }}><p><b>Mensagens prontas para mandar no privado:</b></p>
+        {created.map(c => <div key={c.code} className="msg">{invite(c.name, c.code)}<div className="row" style={{ marginTop: 6 }}><button className="btn small ghost" onClick={() => copyText(invite(c.name, c.code)).then(() => show("Copiado"))}>Copiar</button></div></div>)}</div>}
+      <div className="row" style={{ margin: "12px 0 4px" }}><button className="btn small ghost" onClick={() => setShowCodes(!showCodes)}>{showCodes ? "Esconder códigos" : "Mostrar códigos"}</button></div>
+      <table><tbody>{d.participants.map(p => <tr key={p.id}><td><b>{p.name}</b>{!p.consented && <div className="note">ainda não entrou</div>}</td>
+        <td>{showCodes ? <code>{p.code}</code> : "••••••"}</td>
+        <td style={{ textAlign: "right" }}><button className="btn small ghost" onClick={async () => { const r = await act("new_code", { id: p.id }, "Novo código gerado"); if (r) copyText(invite(p.name, r.code)); }}>Novo código</button>{" "}
+          <button className="btn small ghost" onClick={() => window.confirm(`Remover ${p.name} e apagar os dados dessa pessoa?`) && act("remove_person", { id: p.id }, "Removida")}>Remover</button></td></tr>)}</tbody></table>
+    </div>
+
+    <div className="card"><h2>Sua senha</h2>
+      <div className="field"><input type="password" placeholder="Senha atual" value={chg.old} onChange={e => setChg({ ...chg, old: e.target.value })} /></div>
+      <div className="field"><input type="password" placeholder="Nova senha" value={chg.password} onChange={e => setChg({ ...chg, password: e.target.value })} /></div>
+      <div className="row"><button className="btn ghost" onClick={async () => { if (await act("change_password", chg, "Senha trocada")) setChg({ old: "", password: "" }); }}>Trocar senha</button>
+        <button className="btn ghost" onClick={async () => { await api("admin_logout"); load(); }}>Sair</button></div>
+    </div>
+  </Shell>);
+}
