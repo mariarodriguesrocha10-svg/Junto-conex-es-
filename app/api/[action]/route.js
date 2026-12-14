@@ -247,7 +247,7 @@ export async function POST(req, { params }) {
     const round = await roundInfo();
 
     if (action === "admin_data") {
-      const participants = await q("select id,name,code,(consented_at is not null) as consented from jc_participants order by name");
+      const participants = await q("select id,name,code,gender,(consented_at is not null) as consented from jc_participants order by name");
       const choices = await q("select count(*)::int as n from jc_choices where round=$1", [round.number]);
       const lastClosed = round.open ? round.number - 1 : round.number;
       const matches = await q("select count(*)::int as n from jc_matches where round=$1", [lastClosed]);
@@ -289,6 +289,11 @@ export async function POST(req, { params }) {
       return ok({ created });
     }
     if (action === "remove_person") { await q("delete from jc_participants where id=$1", [parseInt(body.id, 10)]); return ok(); }
+    if (action === "set_gender") {
+      const g = ["f", "m"].includes(body.gender) ? body.gender : null;
+      await q("update jc_participants set gender=$1 where id=$2", [g, parseInt(body.id, 10)]);
+      return ok();
+    }
     if (action === "new_code") {
       const code = newCode();
       await q("update jc_participants set code=$1 where id=$2", [code, parseInt(body.id, 10)]);
@@ -378,14 +383,22 @@ export async function POST(req, { params }) {
     if (action === "mission_start") {
       const m = await missionInfo();
       if (m.phase === "jogo") return fail("Já tem missões em andamento. Revele antes de sortear de novo.");
-      const ids = shuffle((await q("select participant as id from jc_mission_optin")).map(r => r.id));
-      if (ids.length < 2) return fail("Precisa de pelo menos 2 pessoas que toparam as missões.");
+      // Prioriza quem participou de menos missões; entre empatados, sorteio ao acaso.
+      const pool = shuffle(await q(`select o.participant as id, p.gender, (select count(*) from jc_mission_assign a where a.participant=o.participant)::int as n
+                                    from jc_mission_optin o join jc_participants p on p.id=o.participant`)).sort((a, b) => a.n - b.n);
+      if (pool.length < 2) return fail("Precisa de pelo menos 2 pessoas que toparam as missões.");
+      const want = Math.min(Math.max(parseInt(body.pairs, 10) || 1, 1), Math.floor(pool.length / 2));
+      // Primeiro, duplas de homem e mulher; se faltar alguém de um dos lados, completa com quem sobrou.
+      const women = pool.filter(r => r.gender === "f"), men = pool.filter(r => r.gender === "m");
+      const used = new Set(), teams = [];
+      while (teams.length < want && women.length && men.length) {
+        const w = women.shift(), mm = men.shift(); used.add(w.id); used.add(mm.id); teams.push([w.id, mm.id]);
+      }
+      const rest = pool.filter(r => !used.has(r.id));
+      while (teams.length < want && rest.length >= 2) teams.push([rest.shift().id, rest.shift().id]);
       const missions = shuffle([...(await missionList("dupla"))]);
       const next = m.number + 1;
-      const teams = [];
-      for (let i = 0; i + 1 < ids.length; i += 2) teams.push([ids[i], ids[i + 1]]);
-      if (ids.length % 2) teams[teams.length - 1].push(ids[ids.length - 1]);
-      const names = Object.fromEntries((await q("select id,name from jc_participants where id = any($1)", [ids])).map(r => [r.id, r.name]));
+      const names = Object.fromEntries((await q("select id,name from jc_participants where id = any($1)", [teams.flat()])).map(r => [r.id, r.name]));
       for (let t = 0; t < teams.length; t++) {
         const text = missions[t % missions.length];
         for (const pid of teams[t]) {
@@ -411,7 +424,7 @@ export async function POST(req, { params }) {
       for (const a of assign) (teams[a.team] ||= { names: [], mission: a.mission }).names.push(a.name);
       const list = Object.values(teams);
       const join = n => (n.length > 2 ? n.slice(0, -1).join(", ") + " e " + n.at(-1) : n.join(" e "));
-      const lines = [`🤝 Surpresa! Nos últimos dias, ${list.length === 1 ? "uma dupla estava" : `${list.length} duplas estavam`} em missão secreta aqui no grupo:`];
+      const lines = [`🤝 Surpresa! ${list.length === 1 ? "Uma dupla estava" : `${list.length} duplas estavam`} em missão secreta aqui no grupo:`];
       for (const v of list) lines.push(`• ${join(v.names)}: "${v.mission}"`);
       lines.push("Alguém percebeu? 😄");
       const text = lines.join("\n");

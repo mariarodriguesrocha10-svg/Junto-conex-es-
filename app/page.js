@@ -137,7 +137,7 @@ export default function Home() {
 
   const M = data.mission;
   const missao = (<div className="card"><h2>🤝 Missão em dupla</h2>
-    <p>De vez em quando, o app sorteia duplas entre quem topou, e cada dupla recebe uma missão leve para movimentar a conversa do grupo. Vocês combinam no privado e cumprem no grupo, de um jeito natural. No fim, a moderadora revela as duplas de surpresa.</p>
+    <p>De vez em quando, o app sorteia uma dupla entre quem topou, e ela recebe uma missão leve para movimentar a conversa do grupo. Vocês combinam no privado e cumprem no grupo, de um jeito natural. No fim, a moderadora revela de surpresa.</p>
     {M.phase === "jogo" && data.myMission && <div className="msg rose">Sua dupla: <b>{data.myMission.mates.join(" e ")}</b><br /><b>Missão:</b> {data.myMission.text}<br /><span className="note">Combinem no privado e cumpram no grupo sem anunciar.</span></div>}
     {M.phase === "revelado" && M.result && <div className="msg sage">{M.result}</div>}
     {M.optin ? (<><div className="msg sage">✓ Você topou participar das missões. Ninguém vê quem topou, nem a moderadora.</div>

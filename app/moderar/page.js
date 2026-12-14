@@ -15,7 +15,7 @@ export default function Moderar() {
   const [showCodes, setShowCodes] = useState(false);
   const [chg, setChg] = useState({ old: "", password: "" });
   const [hours, setHours] = useState("0");
-  const [mList, setMList] = useState(null);
+  const [mList, setMList] = useState(null); const [mPairs, setMPairs] = useState("1");
   const [aKind, setAKind] = useState("cantada"); const [aPairs, setAPairs] = useState(false); const [aDest, setADest] = useState("grupo");
 
   const show = m => { setToast(m); clearTimeout(show._t); show._t = setTimeout(() => setToast(""), 2800); };
@@ -117,10 +117,11 @@ export default function Moderar() {
     <div className="card"><h2>Missão em dupla</h2>
       {d.mission.phase === "jogo" ? (<>
         <p>{d.mission.agents} {d.mission.agents === 1 ? "dupla está" : "duplas estão"} em missão. Você não vê quem são. Quando achar que deu tempo, revele de surpresa no grupo.</p>
-        <button className="btn" onClick={() => act("mission_reveal", {}, "Revelação pronta para colar no grupo")}>Revelar as duplas</button></>)
+        <button className="btn" onClick={() => act("mission_reveal", {}, "Revelação pronta para colar no grupo")}>Revelar</button></>)
         : (<>
-        <p><b>{d.missionOptins}</b> {d.missionOptins === 1 ? "pessoa topou" : "pessoas toparam"} participar. O app sorteia duplas entre elas, e cada dupla recebe uma missão leve para movimentar a conversa. Ninguém precisa saber que tem missão rolando.</p>
-        <button className="btn lav" onClick={() => act("mission_start", {}, "Duplas sorteadas: cada uma já recebeu a missão no app")}>Sortear duplas</button></>)}
+        <p><b>{d.missionOptins}</b> {d.missionOptins === 1 ? "pessoa topou" : "pessoas toparam"} participar. Quando quiser movimentar a conversa, sorteie: o app escolhe ao acaso, formando primeiro duplas de homem e mulher e dando a vez a quem ainda não teve missão. Ninguém precisa saber que tem missão rolando.</p>
+        <div className="row"><select value={mPairs} onChange={e => setMPairs(e.target.value)} style={{ width: "auto" }}>{[1, 2, 3].map(n => <option key={n} value={n}>{n} {n === 1 ? "dupla" : "duplas"}</option>)}</select>
+          <button className="btn lav" onClick={() => act("mission_start", { pairs: mPairs }, "Sorteio feito. A missão já está no app; o lembrete para o grupo é opcional")}>Sortear</button></div></>)}
       <details style={{ marginTop: 12 }} onToggle={e => { if (e.target.open && mList === null) setMList(d.missionList); }}><summary className="note" style={{ cursor: "pointer" }}>Editar a lista de missões</summary>
         {mList !== null && <div className="field"><span>Uma missão por linha</span>
           <textarea style={{ minHeight: 180 }} value={mList} onChange={e => setMList(e.target.value)} />
@@ -157,8 +158,10 @@ export default function Moderar() {
     </div>
 
     <div className="card"><h2>Lista de participantes ({d.participants.length})</h2>
+      <p className="note">Marque se cada pessoa é mulher ou homem: o sorteio das missões em dupla forma primeiro duplas de homem e mulher.</p>
       <div className="row" style={{ margin: "12px 0 4px" }}><button className="btn small ghost" onClick={() => setShowCodes(!showCodes)}>{showCodes ? "Esconder códigos" : "Mostrar códigos"}</button></div>
       <table><tbody>{d.participants.map(p => <tr key={p.id}><td><b>{p.name}</b>{!p.consented && <div className="note">ainda não entrou</div>}</td>
+        <td style={{ whiteSpace: "nowrap" }}>{[["f", "Mulher"], ["m", "Homem"]].map(([g, l]) => <button key={g} className={`btn small ${p.gender === g ? "" : "ghost"}`} style={{ marginRight: 4 }} onClick={() => act("set_gender", { id: p.id, gender: p.gender === g ? "" : g }, "Anotado")}>{l}</button>)}</td>
         <td>{showCodes ? <code>{p.code}</code> : "••••••"}</td>
         <td style={{ textAlign: "right" }}><button className="btn small ghost" onClick={async () => { const r = await act("new_code", { id: p.id }, "Novo código gerado"); if (r) copyText(invite(p.name, r.code)); }}>Novo código</button>{" "}
           <button className="btn small ghost" onClick={() => window.confirm(`Remover ${p.name} e apagar os dados dessa pessoa?`) && act("remove_person", { id: p.id }, "Removida")}>Remover</button></td></tr>)}</tbody></table>
