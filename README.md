@@ -27,7 +27,7 @@ Na Vercel, abra o projeto, vá em **Settings > Environment Variables**, crie a v
 
 - As tabelas ficam com segurança em nível de linha ativada e sem regras públicas, então os dados não podem ser lidos pela internet, só pelo próprio app.
 - O painel da moderadora mostra apenas quantas escolhas e quantos matches houve, nunca quem escolheu quem.
-- O remetente de cada pergunta é guardado só para o limite de 3 perguntas por semana e para que uma advertência chegue a quem enviou algo ofensivo. O painel não mostra o remetente.
+- O remetente de cada mensagem anônima é guardado só para o limite de 3 mensagens por rodada e para que uma advertência chegue a quem enviou algo ofensivo. O painel não mostra o remetente.
 - Cada participante pode excluir os próprios dados na aba Regras. A moderadora pode remover qualquer participante.
 - Quem administra o banco de dados no Supabase tem acesso técnico a ele. Por isso o banco fica na conta da moderadora.
 
