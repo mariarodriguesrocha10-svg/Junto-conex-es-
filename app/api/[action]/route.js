@@ -104,7 +104,7 @@ export async function POST(req, { params }) {
       if (action === "consent") { await q("update jc_participants set consented_at=now() where id=$1", [me.id]); return ok(); }
 
       if (action === "me") {
-        const people = await q("select id,name from jc_participants where id<>$1 and consented_at is not null order by name", [me.id]);
+        const people = await q("select id,name from jc_participants where id<>$1 order by name", [me.id]);
         const choice = await q("select chosen from jc_choices where round=$1 and chooser=$2", [round.number, me.id]);
         const lastClosed = round.open ? round.number - 1 : round.number;
         const matches = await q(
@@ -129,7 +129,7 @@ export async function POST(req, { params }) {
         let chosen = body.chosen === "ninguem" || body.chosen == null ? null : parseInt(body.chosen, 10);
         if (chosen === me.id) return fail("Escolha outra pessoa.");
         if (chosen !== null) {
-          const ex = await q("select id from jc_participants where id=$1 and consented_at is not null", [chosen]);
+          const ex = await q("select id from jc_participants where id=$1", [chosen]);
           if (!ex[0]) return fail("Pessoa não encontrada.");
         }
         await q(`insert into jc_choices(round,chooser,chosen) values($1,$2,$3)

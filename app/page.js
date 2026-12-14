@@ -51,7 +51,7 @@ export default function Home() {
     setState(s);
     if (s.me) {
       const d = await api("me");
-      if (d.ok) { setData(d); setChoice(d.choice); if (!qTo && d.people[0]) setQTo(String(d.people[0].id)); }
+      if (d.ok) { setData(d); setChoice(d.choice); }
     }
   }, [qTo]);
   useEffect(() => { load(); }, []); // eslint-disable-line
@@ -100,9 +100,9 @@ export default function Home() {
   const perguntas = (<>
     <div className="card"><h2>Despertei sua curiosidade?</h2>
       <p>Mande uma pergunta anônima para alguém do grupo. A moderadora aprova antes de chegar. A pessoa decide se responde e se a resposta vai para o grupo.</p>
-      <div className="field"><span>Para quem</span><select value={qTo} onChange={e => setQTo(e.target.value)}>{data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+      <div className="field"><span>Para quem</span><select value={qTo} onChange={e => setQTo(e.target.value)}><option value="">Escolha a pessoa</option>{data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       <div className="field"><span>Sua pergunta</span><textarea maxLength={200} value={qText} onChange={e => setQText(e.target.value)} placeholder="Ex.: Como seria seu domingo perfeito?" /></div>
-      <button className="btn" disabled={data.weekCount >= 3} onClick={async () => { if (await act("ask", { to: qTo, text: qText }, "Pergunta enviada para a moderadora")) setQText(""); }}>Enviar anonimamente</button>
+      <button className="btn" disabled={data.weekCount >= 3 || !qTo || qText.trim().length < 5} onClick={async () => { if (await act("ask", { to: qTo, text: qText }, "Pergunta enviada para a moderadora")) setQText(""); }}>Enviar anonimamente</button>
       <p className="note">{3 - data.weekCount > 0 ? `Você ainda pode mandar ${3 - data.weekCount} esta semana.` : "Você já mandou 3 perguntas nos últimos 7 dias."}</p>
       {data.sent.map((q, i) => <div key={i} className="msg">Para {q.recipient}: “{q.text}” <span className="tag">{statusTxt[q.status]}</span>{q.answer && <div style={{ marginTop: 6 }}>💬 {q.answer}</div>}</div>)}
     </div>
