@@ -77,24 +77,24 @@ export default function Home() {
 
   const inicio = (<>
     <div className="card"><h2>Oi, {data.name} 🌻</h2><p>Aqui você conhece as pessoas do grupo sem exposição. Nada que você escolhe aparece para os outros sem o seu aceite.</p></div>
-    <div className="card"><h2>Esta semana</h2>
-      <div className="msg rose">💌 Rodada {data.round.number} do match: {data.round.open ? (data.choice ? "sua escolha está guardada." : "você ainda não escolheu.") : "encerrada. Aguarde a próxima."}</div>
+    <div className="card"><h2>Agora</h2>
+      <div className="msg rose">💌 {data.round.open ? `Rodada ${data.round.number} do match aberta${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}: ${data.choice ? "sua escolha está guardada." : "você ainda não escolheu."}` : "Nenhuma rodada do match aberta agora. A moderadora avisa no grupo quando abrir."}</div>
       <div className="msg">❓ {pending.length} pergunta(s) anônima(s) esperando sua resposta.</div>
     </div>
     {data.notices.length > 0 && <div className="card"><h2>Avisos</h2>{data.notices.map((n, i) => <div key={i} className="msg sage">{n.text}</div>)}</div>}
   </>);
 
-  const match = (<div className="card"><h2>Match secreto · rodada {data.round.number}</h2>
+  const match = (<div className="card"><h2>Match secreto{data.round.open ? ` · rodada ${data.round.number}` : ""}</h2>
     {data.matches.length > 0 && <div className="msg sage">🎉 Na rodada {data.lastClosed} você deu match com <b>{data.matches.join(", ")}</b>!</div>}
     {data.round.open ? (<>
-      <p>Escolha <b>uma</b> pessoa que você gostaria de conhecer melhor, ou ninguém. Se ela também escolher você, os dois recebem o aviso quando a rodada fechar. Se não, ninguém fica sabendo.</p>
+      <p>{data.round.endsLabel && <b>Aberta até as {data.round.endsLabel}. </b>}Escolha <b>uma</b> pessoa que você gostaria de conhecer melhor, ou ninguém. Se ela também escolher você, os dois recebem o aviso quando a rodada fechar. Se não, ninguém fica sabendo.</p>
       <div className="people">{data.people.map((p, i) => <button key={p.id} className={`person ${String(choice) === String(p.id) ? "sel" : ""}`} onClick={() => setChoice(p.id)}>{av(p.name, i)}<b>{p.name}</b></button>)}</div>
       <div className="row" style={{ marginTop: 12 }}>
         <button className="btn" disabled={!choice || choice === "ninguem"} onClick={() => act("choose", { chosen: choice }, "Escolha guardada em segredo")}>Confirmar escolha</button>
         <button className="btn ghost" onClick={() => { setChoice("ninguem"); act("choose", { chosen: "ninguem" }, "Tudo bem, ninguém desta vez"); }}>Ninguém desta vez</button>
       </div>
       {data.choice && <p className="ok" style={{ marginTop: 10 }}>✓ {data.choice === "ninguem" ? "Você ficou de fora desta rodada." : "Escolha guardada. Pode mudar até a rodada fechar."}</p>}
-    </>) : <p>A rodada está fechada. A moderadora avisa no grupo quando abrir a próxima.</p>}
+    </>) : <p>Nenhuma rodada aberta agora. A moderadora avisa no grupo quando abrir a próxima, que fica aberta por algumas horas.</p>}
   </div>);
 
   const perguntas = (<>

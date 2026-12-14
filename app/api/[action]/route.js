@@ -8,10 +8,33 @@ const ok = (data = {}) => NextResponse.json({ ok: true, ...data });
 const fail = (msg, status = 400) => NextResponse.json({ ok: false, error: msg }, { status });
 const clean = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
 
+const hora = ms => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
+async function closeRound(number) {
+  const pairs = await q(`select a.chooser as a, a.chosen as b from jc_choices a join jc_choices b
+                         on a.round=b.round and a.chooser=b.chosen and b.chooser=a.chosen
+                         where a.round=$1 and a.chooser < a.chosen`, [number]);
+  for (const p of pairs) {
+    await q("insert into jc_matches(round,a,b) values($1,$2,$3) on conflict do nothing", [number, p.a, p.b]);
+    const names = await q("select id,name from jc_participants where id in ($1,$2)", [p.a, p.b]);
+    const nameOf = id => names.find(n => n.id === id)?.name || "alguém";
+    await q("insert into jc_notices(participant,text) values($1,$2),($3,$4)", [
+      p.a, `💌 Deu match com ${nameOf(p.b)}! Vocês dois se escolheram nesta rodada. Que tal puxar conversa no privado?`,
+      p.b, `💌 Deu match com ${nameOf(p.a)}! Vocês dois se escolheram nesta rodada. Que tal puxar conversa no privado?`]);
+  }
+  await setSetting("round_open", "0");
+  await setSetting("round_ends", "");
+  await q("insert into jc_posts(text) values($1)", [
+    `💌 Rodada ${number} do match secreto encerrada: ${pairs.length} ${pairs.length === 1 ? "match" : "matches"}! Quem deu match já foi avisado em segredo no app.`]);
+  return pairs.length;
+}
+
 async function roundInfo() {
-  const n = parseInt((await getSetting("round")) || "1", 10);
-  const open = ((await getSetting("round_open")) ?? "1") === "1";
-  return { number: n, open };
+  const n = parseInt((await getSetting("round")) || "0", 10);
+  let open = ((await getSetting("round_open")) ?? "0") === "1";
+  const ends = parseInt((await getSetting("round_ends")) || "0", 10) || null;
+  if (open && ends && Date.now() > ends) { await closeRound(n); open = false; }
+  return { number: n, open, ends: open ? ends : null, endsLabel: open && ends ? hora(ends) : null };
 }
 
 async function participant() {
@@ -204,27 +227,18 @@ export async function POST(req, { params }) {
     if (action === "post_done") { await q("update jc_posts set done=true where id=$1", [parseInt(body.id, 10)]); return ok(); }
     if (action === "round_close") {
       if (!round.open) return fail("A rodada já está fechada.");
-      const pairs = await q(`select a.chooser as a, a.chosen as b from jc_choices a join jc_choices b
-                             on a.round=b.round and a.chooser=b.chosen and b.chooser=a.chosen
-                             where a.round=$1 and a.chooser < a.chosen`, [round.number]);
-      for (const p of pairs) {
-        await q("insert into jc_matches(round,a,b) values($1,$2,$3) on conflict do nothing", [round.number, p.a, p.b]);
-        const names = await q("select id,name from jc_participants where id in ($1,$2)", [p.a, p.b]);
-        const nameOf = id => names.find(n => n.id === id)?.name || "alguém";
-        await q("insert into jc_notices(participant,text) values($1,$2),($3,$4)", [
-          p.a, `💌 Deu match com ${nameOf(p.b)}! Vocês dois se escolheram nesta rodada. Que tal puxar conversa no privado?`,
-          p.b, `💌 Deu match com ${nameOf(p.a)}! Vocês dois se escolheram nesta rodada. Que tal puxar conversa no privado?`]);
-      }
-      await setSetting("round_open", "0");
-      await q("insert into jc_posts(text) values($1)", [
-        `💌 Rodada ${round.number} do match secreto encerrada: ${pairs.length} ${pairs.length === 1 ? "match" : "matches"}! Quem deu match já foi avisado em segredo no app.`]);
-      return ok({ matches: pairs.length });
+      const n = await closeRound(round.number);
+      return ok({ matches: n });
     }
     if (action === "round_open") {
       if (round.open) return fail("A rodada já está aberta.");
-      await setSetting("round", round.number + 1);
+      const hours = Math.min(Math.max(parseFloat(body.hours) || 2, 0.5), 24);
+      const ends = Date.now() + hours * 3600 * 1000;
+      const next = round.number + 1;
+      await setSetting("round", next);
       await setSetting("round_open", "1");
-      await q("insert into jc_posts(text) values($1)", [`💌 Rodada ${round.number + 1} do match secreto aberta! Entre no app e faça sua escolha. Só quem se escolher de volta fica sabendo.`]);
+      await setSetting("round_ends", String(ends));
+      await q("insert into jc_posts(text) values($1)", [`💌 Rodada ${next} do match secreto aberta até as ${hora(ends)}! Entre no app e faça sua escolha. Só quem se escolher de volta fica sabendo.`]);
       return ok();
     }
     if (action === "change_password") {

@@ -14,6 +14,7 @@ export default function Moderar() {
   const [toast, setToast] = useState("");
   const [showCodes, setShowCodes] = useState(false);
   const [chg, setChg] = useState({ old: "", password: "" });
+  const [hours, setHours] = useState("2");
 
   const show = m => { setToast(m); clearTimeout(show._t); show._t = setTimeout(() => setToast(""), 2800); };
   async function load() {
@@ -55,14 +56,19 @@ export default function Moderar() {
   return (<Shell toast={toast}>
     <div className="card"><h2>Resumo</h2><div className="stats">
       <div className="stat"><b>{d.stats.participants}</b><small>participantes</small></div>
-      <div className="stat"><b>{d.stats.choices}</b><small>escolhas na rodada {d.round.number}</small></div>
+      <div className="stat"><b>{d.stats.choices}</b><small>escolhas na rodada {d.round.number || "-"}</small></div>
       <div className="stat"><b>{d.stats.matches}</b><small>matches na rodada {d.stats.lastClosed || "-"}</small></div></div>
       <p className="note" style={{ marginTop: 10 }}>Você vê quantas escolhas e matches houve. Quem escolheu quem não aparece aqui.</p></div>
 
     <div className="card"><h2>Rodada do match</h2>
-      <p>Rodada {d.round.number}: {d.round.open ? "aberta. Encerre quando quiser revelar os matches (sugestão: domingo)." : "encerrada. Os matches já foram avisados em segredo."}</p>
-      {d.round.open ? <button className="btn" onClick={() => window.confirm("Encerrar a rodada e avisar os matches?") && act("round_close", {}, "Rodada encerrada")}>Encerrar e revelar matches</button>
-        : <button className="btn lav" onClick={() => act("round_open", {}, "Nova rodada aberta")}>Abrir rodada {d.round.number + 1}</button>}
+      {d.round.open ? (<>
+        <p>Rodada {d.round.number} aberta{d.round.endsLabel ? ` até as ${d.round.endsLabel}. Ela fecha sozinha nesse horário e avisa os matches.` : "."}</p>
+        <button className="btn" onClick={() => window.confirm("Encerrar agora e avisar os matches?") && act("round_close", {}, "Rodada encerrada")}>Encerrar agora</button></>)
+        : (<>
+        <p>{d.round.number > 0 ? `Rodada ${d.round.number} encerrada. Os matches já foram avisados em segredo.` : "Nenhuma rodada ainda."} Abra uma rodada relâmpago quando quiser animar o grupo.</p>
+        <div className="row"><select value={hours} onChange={e => setHours(e.target.value)} style={{ width: "auto" }}>
+          <option value="1">por 1 hora</option><option value="2">por 2 horas</option><option value="3">por 3 horas</option><option value="6">por 6 horas</option></select>
+        <button className="btn lav" onClick={() => act("round_open", { hours }, "Rodada aberta")}>Abrir rodada {d.round.number + 1}</button></div></>)}
     </div>
 
     <div className="card"><h2>Perguntas para aprovar ({d.pending.length})</h2>
