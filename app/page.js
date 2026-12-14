@@ -30,6 +30,7 @@ function Rules({ consent, onConsent }) {
     <li>Match secreto: uma escolha por rodada. Escolhas que não foram correspondidas não aparecem para ninguém, nem para a moderadora.</li>
     <li>Mensagens anônimas (perguntas, elogios e cantadas) acontecem em rodadas que a moderadora abre. Toda mensagem passa por ela antes, e é ela quem decide se vai para o grupo ou só para a pessoa. Seu nome não aparece para quem recebe nem na tela da moderadora.</li>
     <li>Na rodada de elogio sorteado, o app sorteia ao acaso quem elogia quem. O sorteio não usa as escolhas do match.</li>
+    <li>Nas missões, a inscrição e os palpites são feitos no app e ninguém vê quem se inscreveu nem em quem você votou. O app sorteia ao acaso quem recebe missão.</li>
     <li>O sistema guarda quem enviou cada mensagem para controlar o limite por rodada e para que a moderadora possa advertir, sem saber quem é, quem enviar algo ofensivo.</li>
     <li>Nenhuma rejeição é publicada. Se você responder a uma mensagem que chegou só para você, só quem mandou vê a resposta.</li>
     <li>Guardamos apenas seu primeiro nome, suas escolhas e suas mensagens. Nada de telefone.</li>
@@ -45,6 +46,7 @@ export default function Home() {
   const [choice, setChoice] = useState(null);
   const [qTo, setQTo] = useState(""); const [qText, setQText] = useState(""); const [mailText, setMailText] = useState("");
   const [answers, setAnswers] = useState({});
+  const [guess, setGuess] = useState([]); const [pairA, setPairA] = useState(""); const [pairB, setPairB] = useState("");
 
   const load = useCallback(async () => {
     const s = await api("status");
@@ -83,6 +85,8 @@ export default function Home() {
       <div className="msg rose">💌 {data.round.open ? `Rodada ${data.round.number} do match aberta${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}: ${data.choice ? "sua escolha está guardada." : "você ainda não escolheu."}` : "Nenhuma rodada do match aberta agora. A moderadora avisa no grupo quando abrir."}</div>
       <div className="msg">🤫 {data.anon.open ? (data.anon.pairs ? (data.partner ? `Rodada de elogio sorteado: você elogia ${data.partner.name}! Mande na aba Anônimas.` : "Rodada de elogio sorteado aberta.") : `Rodada de ${K[data.anon.kind].round} aberta! Mande a sua na aba Anônimas.`) : "Nenhuma rodada anônima aberta agora."}{pending.length > 0 ? ` Você tem ${pending.length} mensagem(ns) esperando por você.` : ""}</div>
     </div>
+    {data.mission.phase === "inscricao" && <div className="card"><div className="msg rose">{data.mission.mode === "dupla" ? "🤝 Inscrições abertas para a missão em dupla!" : "🕵️ Inscrições abertas para a missão secreta!"} Veja na aba Missão.</div></div>}
+    {data.mission.phase === "palpite" && <div className="card"><div className="msg rose">🔎 Hora dos palpites da missão! Veja na aba Missão.</div></div>}
     {data.notices.length > 0 && <div className="card"><h2>Avisos</h2>{data.notices.map((n, i) => <div key={i} className="msg sage">{n.text}</div>)}</div>}
   </>);
 
@@ -132,15 +136,41 @@ export default function Home() {
     </div>
   </>);
 
+  const M = data.mission; const nameOf = id => (data.people.find(p => p.id === id) || {}).name || "?";
+  const guessed = data.myGuesses || [];
+  const missao = (<div className="card"><h2>{M.mode === "dupla" ? "🤝 Missão em dupla" : "🕵️ Missão secreta"}</h2>
+    {!M.phase && <p>Nenhuma missão agora. A moderadora avisa no grupo quando abrir as inscrições.</p>}
+    {M.phase === "inscricao" && (<>
+      <p>{M.mode === "dupla" ? "O app vai sortear duplas entre os inscritos, e cada dupla recebe uma missão secreta para cumprir no grupo." : "O app vai sortear alguns agentes entre os inscritos, e cada um recebe uma missão secreta para cumprir no grupo."} Depois, todo mundo tenta adivinhar aqui no app. <b>Ninguém vê quem se inscreveu, nem a moderadora.</b></p>
+      {M.joined ? (<><div className="msg sage">✓ Você está inscrito(a). Aguarde o sorteio.</div><button className="btn small ghost" onClick={() => act("mission_join", { join: false }, "Inscrição cancelada")}>Cancelar inscrição</button></>)
+        : <button className="btn" onClick={() => act("mission_join", { join: true }, "Inscrição feita em segredo")}>Quero participar</button>}</>)}
+    {M.phase === "jogo" && (data.myMission ? (<div className="msg rose">{M.mode === "dupla" ? <>Sua dupla: <b>{data.myMission.mates.join(" e ")}</b>. Combinem no privado.<br /></> : <>Você é agente secreto! 🕵️<br /></>}<b>Missão:</b> {data.myMission.text}<br /><span className="note">Cumpra no grupo sem ninguém perceber.</span></div>)
+      : <p>{M.mode === "dupla" ? `As duplas estão cumprindo as missões no grupo.` : `Tem ${M.agents} ${M.agents === 1 ? "agente" : "agentes"} no grupo cumprindo missões.`} Fique de olho nas conversas: daqui a pouco você vai tentar adivinhar.</p>)}
+    {M.phase === "palpite" && (<>
+      {data.myMission && <div className="msg rose"><b>Sua missão era:</b> {data.myMission.text}</div>}
+      {guessed.length > 0 && <div className="msg sage">✓ Palpite guardado: {M.mode === "agente" ? guessed.map(g => nameOf(g.a)).join(", ") : guessed.map(g => `${nameOf(g.a)} e ${nameOf(g.b)}`).join("; ")}. Pode mudar até a revelação.</div>}
+      {M.mode === "agente" ? (<>
+        <p>Quem eram os {M.agents} agentes? Escolha até {M.agents}. Ninguém vê o seu palpite.</p>
+        <div className="people">{data.people.map((p, i) => <button key={p.id} className={`person ${guess.includes(p.id) ? "sel" : ""}`} onClick={() => setGuess(guess.includes(p.id) ? guess.filter(x => x !== p.id) : guess.length < M.agents ? [...guess, p.id] : guess)}>{av(p.name, i)}<b>{p.name}</b></button>)}</div>
+        <div className="row" style={{ marginTop: 12 }}><button className="btn" disabled={!guess.length} onClick={() => act("mission_guess", { guesses: guess }, "Palpite guardado em segredo")}>Guardar palpite</button></div></>)
+      : (<>
+        <p>Quais pessoas você acha que formavam dupla? Ninguém vê o seu palpite.</p>
+        <div className="row"><select value={pairA} onChange={e => setPairA(e.target.value)} style={{ flex: 1 }}><option value="">Pessoa</option>{data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+          <select value={pairB} onChange={e => setPairB(e.target.value)} style={{ flex: 1 }}><option value="">Pessoa</option>{data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+        <div className="row" style={{ marginTop: 10 }}><button className="btn" disabled={!pairA || !pairB || pairA === pairB} onClick={async () => { const prev = guessed.map(g => [g.a, g.b]); if (await act("mission_guess", { guesses: [...prev, [pairA, pairB]].slice(-3) }, "Palpite guardado em segredo")) { setPairA(""); setPairB(""); } }}>Adicionar palpite</button></div>
+        <p className="note">Até 3 duplas.</p></>)}</>)}
+    {M.phase === "revelado" && (<><div className="msg sage">{M.result}</div>{data.myMission && <p className="note">Sua missão era: {data.myMission.text}</p>}</>)}
+  </div>);
+
   const regras = (<><Rules />
     <div className="card"><h2>Sua conta</h2>
       <div className="row"><button className="btn ghost" onClick={async () => { await api("logout"); location.reload(); }}>Sair deste celular</button>
         <button className="btn ghost" onClick={async () => { if (window.confirm && !window.confirm("Excluir seus dados? Isso apaga suas escolhas e perguntas.")) return; await api("delete_me"); location.reload(); }}>Excluir meus dados</button></div></div></>);
 
-  const tabs = [["inicio", "🌻", "Início"], ["match", "💌", "Match"], ["perguntas", "🤫", "Anônimas"], ["regras", "🔒", "Regras"]];
+  const tabs = [["inicio", "🌻", "Início"], ["match", "💌", "Match"], ["perguntas", "🤫", "Anônimas"], ["missao", "🕵️", "Missão"], ["regras", "🔒", "Regras"]];
   return (<><div className="wrap">
     <header><h1>Juntô <span>Conexões</span></h1><div className="who">{data.name}</div></header>
-    {{ inicio, match, perguntas, regras }[tab]}
+    {{ inicio, match, perguntas, missao, regras }[tab]}
   </div>
     <nav><div className="in">{tabs.map(([k, ic, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); window.scrollTo(0, 0); }}><span className="ic">{ic}</span>{l}</button>)}</div></nav>
     {toast && <div className="toast">{toast}</div>}</>);
