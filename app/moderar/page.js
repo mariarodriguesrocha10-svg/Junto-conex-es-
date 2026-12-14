@@ -60,6 +60,14 @@ export default function Moderar() {
       <div className="stat"><b>{d.stats.matches}</b><small>matches na rodada {d.stats.lastClosed || "-"}</small></div></div>
       <p className="note" style={{ marginTop: 10 }}>Você vê quantas escolhas e matches houve. Quem escolheu quem não aparece aqui.</p></div>
 
+    <div className="card" style={d.participants.length === 0 ? { borderColor: "var(--rose)", background: "var(--rose-soft)" } : {}}><h2>{d.participants.length === 0 ? "Primeiro passo: cadastre os participantes" : "Cadastrar participantes"}</h2>
+      <p>Escreva o primeiro nome de cada pessoa, um por linha. O app cria um código pessoal para cada uma e já prepara a mensagem para você mandar no privado.</p>
+      <textarea value={names} onChange={e => setNames(e.target.value)} placeholder={"Ana\nBruno\nCarla"} />
+      <div className="row" style={{ marginTop: 8 }}><button className="btn" onClick={async () => { const r = await act("add_people", { names }, "Participantes cadastrados"); if (r) { setCreated(r.created); setNames(""); } }}>Cadastrar</button></div>
+      {created.length > 0 && <div style={{ marginTop: 10 }}><p><b>Mensagens prontas para mandar no privado:</b></p>
+        {created.map(c => <div key={c.code} className="msg">{invite(c.name, c.code)}<div className="row" style={{ marginTop: 6 }}><button className="btn small ghost" onClick={() => copyText(invite(c.name, c.code)).then(() => show("Copiado"))}>Copiar</button></div></div>)}</div>}
+    </div>
+
     <div className="card"><h2>Rodada do match</h2>
       {d.round.open ? (<>
         <p>Rodada {d.round.number} aberta{d.round.endsLabel ? ` até as ${d.round.endsLabel}. Ela fecha sozinha nesse horário e avisa os matches.` : "."}</p>
@@ -97,12 +105,7 @@ export default function Moderar() {
         {!m.read && <div className="row" style={{ marginTop: 6 }}><button className="btn small ghost" onClick={() => act("mail_read", { id: m.id })}>Marcar como lida</button></div>}</div>)}
     </div>
 
-    <div className="card"><h2>Participantes</h2>
-      <p>Escreva um primeiro nome por linha. O app cria um código pessoal para cada pessoa.</p>
-      <textarea value={names} onChange={e => setNames(e.target.value)} placeholder={"Ana\nBruno\nCarla"} />
-      <div className="row" style={{ marginTop: 8 }}><button className="btn" onClick={async () => { const r = await act("add_people", { names }, "Participantes cadastrados"); if (r) { setCreated(r.created); setNames(""); } }}>Cadastrar</button></div>
-      {created.length > 0 && <div style={{ marginTop: 10 }}><p><b>Mensagens prontas para mandar no privado:</b></p>
-        {created.map(c => <div key={c.code} className="msg">{invite(c.name, c.code)}<div className="row" style={{ marginTop: 6 }}><button className="btn small ghost" onClick={() => copyText(invite(c.name, c.code)).then(() => show("Copiado"))}>Copiar</button></div></div>)}</div>}
+    <div className="card"><h2>Lista de participantes ({d.participants.length})</h2>
       <div className="row" style={{ margin: "12px 0 4px" }}><button className="btn small ghost" onClick={() => setShowCodes(!showCodes)}>{showCodes ? "Esconder códigos" : "Mostrar códigos"}</button></div>
       <table><tbody>{d.participants.map(p => <tr key={p.id}><td><b>{p.name}</b>{!p.consented && <div className="note">ainda não entrou</div>}</td>
         <td>{showCodes ? <code>{p.code}</code> : "••••••"}</td>
