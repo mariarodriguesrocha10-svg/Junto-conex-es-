@@ -58,18 +58,24 @@ export async function POST(req, { params }) {
 
   try {
     // ---------- públicas ----------
+    // Recuperação de senha: só quem administra o projeto na Vercel pode criar a variável MODERADORA_RESET.
+    // Cada palavra diferente libera uma única troca de senha.
+    const resetWord = (process.env.MODERADORA_RESET || "").trim();
+    const resetOpen = Boolean(resetWord) && resetWord !== (await getSetting("reset_used"));
     if (action === "status") {
-      const setup = Boolean(await getSetting("admin_hash"));
+      const setup = Boolean(await getSetting("admin_hash")) && !resetOpen;
       const me = await participant();
       return ok({ setup, me: me ? { name: me.name, consented: Boolean(me.consented_at) } : null, admin: await isAdmin() });
     }
     if (action === "setup") {
-      if (await getSetting("admin_hash")) return fail("A moderadora já foi configurada.");
+      if ((await getSetting("admin_hash")) && !resetOpen) return fail("A moderadora já foi configurada.");
       const pw = String(body.password || "");
       if (pw.length < 8) return fail("A senha precisa ter pelo menos 8 caracteres.");
+      const v = String(parseInt((await getSetting("admin_version")) || "0", 10) + 1);
       await setSetting("admin_hash", hashPassword(pw));
-      await setSetting("admin_version", "1");
-      await setSession("jc_a", "1");
+      await setSetting("admin_version", v);
+      if (resetOpen) await setSetting("reset_used", resetWord);
+      await setSession("jc_a", v);
       return ok();
     }
     if (action === "login") {

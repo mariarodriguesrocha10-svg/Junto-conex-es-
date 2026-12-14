@@ -19,6 +19,10 @@ O app fica inteiro na conta da moderadora: o endereço, o banco de dados e a sen
 6. Abra o endereço do app seguido de **/moderar** (exemplo: `junto-conexoes.vercel.app/moderar`) e crie a sua senha de moderadora.
 7. No painel, cadastre os participantes e mande para cada um a mensagem pronta com o código pessoal.
 
+## Esqueci a senha de moderadora
+
+Na Vercel, abra o projeto, vá em **Settings > Environment Variables**, crie a variável `MODERADORA_RESET` com qualquer palavra e salve. Depois, em **Deployments**, faça **Redeploy**. Ao abrir `/moderar`, será possível criar uma senha nova. Cada palavra diferente libera uma única troca, e só quem administra o projeto na Vercel consegue fazer isso.
+
 ## Privacidade
 
 - As tabelas ficam com segurança em nível de linha ativada e sem regras públicas, então os dados não podem ser lidos pela internet, só pelo próprio app.

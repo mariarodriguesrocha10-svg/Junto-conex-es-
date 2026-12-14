@@ -37,7 +37,7 @@ export default function Moderar() {
     e.preventDefault(); setErr("");
     if (pw !== pw2) { setErr("As senhas não são iguais."); return; }
     const r = await api("setup", { password: pw }); if (r.ok) load(); else setErr(r.error);
-  }}><h2>Bem-vinda, moderadora</h2>
+  }}><h2>Senha de moderadora</h2>
     <p>Crie a sua senha. Só você vai conhecer essa senha, e é ela que abre este painel.</p>
     <div className="field"><span>Senha (mínimo 8 caracteres)</span><input type="password" value={pw} onChange={e => setPw(e.target.value)} /></div>
     <div className="field"><span>Repita a senha</span><input type="password" value={pw2} onChange={e => setPw2(e.target.value)} /></div>
@@ -47,7 +47,10 @@ export default function Moderar() {
     e.preventDefault(); setErr(""); const r = await api("admin_login", { password: pw }); if (r.ok) load(); else setErr(r.error);
   }}><h2>Entrar como moderadora</h2>
     <div className="field"><input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="Sua senha" /></div>
-    {err && <div className="err">{err}</div>}<button className="btn">Entrar</button></form></Shell>;
+    {err && <div className="err">{err}</div>}<button className="btn">Entrar</button>
+    <details style={{ marginTop: 14 }}><summary className="note" style={{ cursor: "pointer" }}>Esqueci a senha</summary>
+      <p className="note">Na Vercel, abra este projeto, vá em <b>Settings</b> e depois em <b>Environment Variables</b>. Crie a variável <b>MODERADORA_RESET</b> com qualquer palavra como valor e salve. Depois, em <b>Deployments</b>, toque em <b>Redeploy</b>. Ao abrir esta página de novo, você poderá criar uma senha nova. Para trocar outra vez no futuro, use uma palavra diferente.</p></details>
+    </form></Shell>;
 
   if (!d) return <Shell toast={toast}><p className="note">Carregando…</p></Shell>;
   const site = typeof window !== "undefined" ? window.location.origin : "";
