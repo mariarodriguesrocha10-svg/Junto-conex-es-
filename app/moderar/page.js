@@ -97,9 +97,9 @@ export default function Moderar() {
         <button className="btn lav" onClick={() => act("round_open", { hours }, "Rodada aberta")}>Abrir rodada {d.round.number + 1}</button></div></>)}
     </div>
 
-    <div className="card"><h2>Perguntas para aprovar ({d.pending.length})</h2>
+    <div className="card"><h2>Mensagens anônimas para aprovar ({d.pending.length})</h2>
       {d.pending.length === 0 && <p>Nada esperando. 🌿</p>}
-      {d.pending.map(q => <div key={q.id} className="msg"><span className="tag">Pergunta</span> para <b>{q.recipient}</b><div style={{ margin: "6px 0" }}>“{q.text}”</div>
+      {d.pending.map(q => <div key={q.id} className="msg"><span className="tag">{{ pergunta: "❓ Pergunta", elogio: "🌷 Elogio", cantada: "😏 Cantada" }[q.kind || "pergunta"]}</span> para <b>{q.recipient}</b><div style={{ margin: "6px 0" }}>“{q.text}”</div>
         <div className="row"><button className="btn small alt" onClick={() => act("approve", { id: q.id }, "Aprovada e entregue")}>Aprovar</button>
           <button className="btn small ghost" onClick={() => act("reject", { id: q.id }, "Recusada")}>Recusar</button></div></div>)}
     </div>

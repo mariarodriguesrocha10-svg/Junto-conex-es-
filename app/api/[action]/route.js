@@ -111,11 +111,11 @@ export async function POST(req, { params }) {
           `select p.name from jc_matches m join jc_participants p on p.id = case when m.a=$1 then m.b else m.a end
            where m.round=$2 and (m.a=$1 or m.b=$1)`, [me.id, lastClosed]);
         const sent = await q(
-          `select q.text, p.name as recipient, q.status, q.answer_mode,
+          `select q.text, q.kind, p.name as recipient, q.status, q.answer_mode,
                   case when q.answer_mode in ('publica','privada') then q.answer end as answer
            from jc_questions q join jc_participants p on p.id=q.recipient where q.sender=$1 order by q.created_at desc limit 30`, [me.id]);
         const received = await q(
-          `select id, text, answer, answer_mode from jc_questions where recipient=$1 and status in ('aprovada') order by created_at desc limit 30`, [me.id]);
+          `select id, kind, text, answer, answer_mode from jc_questions where recipient=$1 and status in ('aprovada') order by created_at desc limit 30`, [me.id]);
         const notices = await q("select text, created_at from jc_notices where participant=$1 order by created_at desc limit 20", [me.id]);
         const week = await q("select count(*)::int as n from jc_questions where sender=$1 and created_at > now() - interval '7 days'", [me.id]);
         return ok({
@@ -139,33 +139,36 @@ export async function POST(req, { params }) {
       if (action === "ask") {
         const text = clean(body.text, 200);
         const to = parseInt(body.to, 10);
-        if (text.length < 5) return fail("Escreva a pergunta.");
+        const kind = ["pergunta", "elogio", "cantada"].includes(body.kind) ? body.kind : "pergunta";
+        if (text.length < 5) return fail("Escreva a mensagem.");
         if (to === me.id) return fail("Escolha outra pessoa.");
         const week = await q("select count(*)::int as n from jc_questions where sender=$1 and created_at > now() - interval '7 days'", [me.id]);
-        if (week[0].n >= 3) return fail("Você já mandou 3 perguntas nos últimos 7 dias.");
+        if (week[0].n >= 5) return fail("Você já mandou 5 mensagens anônimas nos últimos 7 dias.");
         const ex = await q("select id from jc_participants where id=$1", [to]);
         if (!ex[0]) return fail("Pessoa não encontrada.");
-        await q("insert into jc_questions(sender,recipient,text) values($1,$2,$3)", [me.id, to, text]);
+        await q("insert into jc_questions(sender,recipient,text,kind) values($1,$2,$3,$4)", [me.id, to, text, kind]);
         return ok();
       }
       if (action === "answer") {
         const id = parseInt(body.id, 10);
         const mode = ["publica", "privada", "dispensada"].includes(body.mode) ? body.mode : null;
         if (!mode) return fail("Opção inválida.");
-        const rows = await q("select id,text from jc_questions where id=$1 and recipient=$2 and status='aprovada' and answer_mode is null", [id, me.id]);
-        if (!rows[0]) return fail("Pergunta não encontrada.");
-        const answer = mode === "dispensada" ? null : clean(body.answer, 500);
-        if (mode !== "dispensada" && !answer) return fail("Escreva sua resposta.");
+        const rows = await q("select id,text,kind from jc_questions where id=$1 and recipient=$2 and status='aprovada' and answer_mode is null", [id, me.id]);
+        if (!rows[0]) return fail("Mensagem não encontrada.");
+        const kind = rows[0].kind || "pergunta";
+        const answer = mode === "dispensada" ? null : (clean(body.answer, 500) || null);
+        if (mode !== "dispensada" && kind === "pergunta" && !answer) return fail("Escreva sua resposta.");
         await q("update jc_questions set answer=$1, answer_mode=$2 where id=$3", [answer, mode, id]);
         if (mode === "publica") {
-          await q("insert into jc_posts(text) values($1)", [`❓ Pergunta anônima para ${me.name}: "${rows[0].text}"\n💬 ${me.name}: ${answer}`]);
+          const head = { pergunta: "❓ Pergunta anônima", elogio: "🌷 Elogio anônimo", cantada: "😏 Cantada anônima" }[kind];
+          await q("insert into jc_posts(text) values($1)", [`${head} para ${me.name}: "${rows[0].text}"` + (answer ? `\n💬 ${me.name}: ${answer}` : "")]);
         }
         return ok();
       }
       if (action === "report") {
         const id = parseInt(body.id, 10);
         const r = await q("update jc_questions set status='denunciada' where id=$1 and recipient=$2 and status='aprovada' returning id", [id, me.id]);
-        if (!r[0]) return fail("Pergunta não encontrada.");
+        if (!r[0]) return fail("Mensagem não encontrada.");
         return ok();
       }
       if (action === "mail") {
@@ -190,9 +193,9 @@ export async function POST(req, { params }) {
       const choices = await q("select count(*)::int as n from jc_choices where round=$1", [round.number]);
       const lastClosed = round.open ? round.number - 1 : round.number;
       const matches = await q("select count(*)::int as n from jc_matches where round=$1", [lastClosed]);
-      const pending = await q(`select q.id,q.text,p.name as recipient from jc_questions q join jc_participants p on p.id=q.recipient
+      const pending = await q(`select q.id,q.text,q.kind,p.name as recipient from jc_questions q join jc_participants p on p.id=q.recipient
                                where q.status='pendente' order by q.created_at`);
-      const reports = await q(`select q.id,q.text,p.name as recipient from jc_questions q join jc_participants p on p.id=q.recipient
+      const reports = await q(`select q.id,q.text,q.kind,p.name as recipient from jc_questions q join jc_participants p on p.id=q.recipient
                                where q.status='denunciada' order by q.created_at`);
       const mail = await q("select id,text,read,created_at from jc_mail order by created_at desc limit 50");
       const posts = await q("select id,text from jc_posts where done=false order by created_at");
@@ -239,7 +242,7 @@ export async function POST(req, { params }) {
       const rows = await q("update jc_questions set status=$1 where id=$2 and status='denunciada' returning sender", [action === "warn" ? "advertida" : "arquivada", id]);
       if (action === "warn" && rows[0] && rows[0].sender) {
         await q("insert into jc_notices(participant,text) values($1,$2)", [rows[0].sender,
-          "Uma pergunta que você enviou foi considerada inadequada. Lembre das regras do grupo: respeito sempre. 🌿"]);
+          "Uma mensagem anônima que você enviou foi considerada inadequada. Lembre das regras do grupo: respeito sempre. 🌿"]);
       }
       return ok();
     }
