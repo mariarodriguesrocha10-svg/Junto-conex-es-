@@ -257,3 +257,9 @@ export async function POST(req, { params }) {
     return fail("Algo deu errado. Tente de novo em instantes.", 500);
   }
 }
+
+export async function GET(req, ctx) {
+  const { action } = await ctx.params;
+  if (action !== "status") return fail("Use POST.", 405);
+  return POST(req, ctx);
+}
