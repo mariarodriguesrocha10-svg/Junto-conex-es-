@@ -494,7 +494,7 @@ export async function POST(req, { params }) {
         for (const [t, v] of Object.entries(teams)) lines.push(`• ${v.names.length > 2 ? v.names.slice(0, -1).join(", ") + " e " + v.names.at(-1) : v.names.join(" e ")}: "${v.mission}" ${hits[t] ? `(${vezes(hits[t])} acertaram)` : "(ninguém adivinhou! 🏆)"}`);
       }
       const best = Math.max(0, ...Object.values(score));
-      if (best > 0) lines.push(`🔎 Melhor detetive: ${Object.keys(score).filter(k => score[k] === best).join(", ")}, com ${best} ${best === 1 ? "acerto" : "acertos"}.`);
+      if (best > 0) { const w = Object.keys(score).filter(k => score[k] === best); lines.push(`🔎 ${w.length > 1 ? "Melhores detetives" : "Melhor detetive"}: ${w.length > 1 ? w.slice(0, -1).join(", ") + " e " + w.at(-1) : w[0]}, com ${best} ${best === 1 ? "acerto" : "acertos"}.`); }
       const text = lines.join("\n");
       await setSetting("mission_result", text);
       await setSetting("mission_phase", "revelado");
