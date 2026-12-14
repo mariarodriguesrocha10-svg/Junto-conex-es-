@@ -8,6 +8,8 @@ const ok = (data = {}) => NextResponse.json({ ok: true, ...data });
 const fail = (msg, status = 400) => NextResponse.json({ ok: false, error: msg }, { status });
 const clean = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
 
+const SIGN = "\n\n📲 Enviado pelo app Juntô Conexões";
+const post = text => q("insert into jc_posts(text) values($1)", [text + SIGN]);
 const hora = ms => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 async function closeRound(number) {
@@ -24,8 +26,8 @@ async function closeRound(number) {
   }
   await setSetting("round_open", "0");
   await setSetting("round_ends", "");
-  await q("insert into jc_posts(text) values($1)", [
-    `💌 Rodada ${number} do match secreto encerrada: ${pairs.length} ${pairs.length === 1 ? "match" : "matches"}! Quem deu match já foi avisado em segredo no app.`]);
+  await post(
+    `💌 Rodada ${number} do match secreto encerrada: ${pairs.length} ${pairs.length === 1 ? "match" : "matches"}! Quem deu match já foi avisado em segredo no app.`);
   return pairs.length;
 }
 
@@ -35,6 +37,20 @@ async function roundInfo() {
   const ends = parseInt((await getSetting("round_ends")) || "0", 10) || null;
   if (open && ends && Date.now() > ends) { await closeRound(n); open = false; }
   return { number: n, open, ends: open ? ends : null, endsLabel: open && ends ? hora(ends) : null };
+}
+
+const KINDS = ["pergunta", "elogio", "cantada"];
+const HEAD = { pergunta: "❓ Pergunta anônima", elogio: "🌷 Elogio anônimo", cantada: "😏 Cantada anônima" };
+const ROUND_NAME = { pergunta: "pergunta anônima", elogio: "elogio anônimo", cantada: "cantada anônima" };
+
+async function anonInfo() {
+  const kind = (await getSetting("anon_kind")) || "";
+  return {
+    number: parseInt((await getSetting("anon_round")) || "0", 10),
+    open: KINDS.includes(kind),
+    kind: KINDS.includes(kind) ? kind : null,
+    dest: (await getSetting("anon_dest")) === "pessoa" ? "pessoa" : "grupo",
+  };
 }
 
 async function participant() {
@@ -111,17 +127,18 @@ export async function POST(req, { params }) {
           `select p.name from jc_matches m join jc_participants p on p.id = case when m.a=$1 then m.b else m.a end
            where m.round=$2 and (m.a=$1 or m.b=$1)`, [me.id, lastClosed]);
         const sent = await q(
-          `select q.text, q.kind, p.name as recipient, q.status, q.answer_mode,
+          `select q.text, q.kind, q.dest, p.name as recipient, q.status, q.answer_mode,
                   case when q.answer_mode in ('publica','privada') then q.answer end as answer
            from jc_questions q join jc_participants p on p.id=q.recipient where q.sender=$1 order by q.created_at desc limit 30`, [me.id]);
         const received = await q(
-          `select id, kind, text, answer, answer_mode from jc_questions where recipient=$1 and status in ('aprovada') order by created_at desc limit 30`, [me.id]);
+          `select id, kind, dest, text, answer, answer_mode from jc_questions where recipient=$1 and status in ('aprovada') order by created_at desc limit 30`, [me.id]);
         const notices = await q("select text, created_at from jc_notices where participant=$1 order by created_at desc limit 20", [me.id]);
-        const week = await q("select count(*)::int as n from jc_questions where sender=$1 and created_at > now() - interval '7 days'", [me.id]);
-        return ok({
+        const anon = await anonInfo();
+        const inRound = anon.open ? (await q("select count(*)::int as n from jc_questions where sender=$1 and anon_round=$2", [me.id, anon.number]))[0].n : 0;
+        return ok({ anon, inRound,
           name: me.name, consented: Boolean(me.consented_at), round, lastClosed,
           choice: choice[0] ? (choice[0].chosen ?? "ninguem") : null,
-          matches: matches.map(m => m.name), people, sent, received, notices, weekCount: week[0].n,
+          matches: matches.map(m => m.name), people, sent, received, notices,
         });
       }
       if (action === "choose") {
@@ -137,32 +154,27 @@ export async function POST(req, { params }) {
         return ok();
       }
       if (action === "ask") {
+        const anon = await anonInfo();
+        if (!anon.open) return fail("Nenhuma rodada anônima aberta agora. A moderadora avisa no grupo quando abrir.");
         const text = clean(body.text, 200);
         const to = parseInt(body.to, 10);
-        const kind = ["pergunta", "elogio", "cantada"].includes(body.kind) ? body.kind : "pergunta";
         if (text.length < 5) return fail("Escreva a mensagem.");
         if (to === me.id) return fail("Escolha outra pessoa.");
-        const week = await q("select count(*)::int as n from jc_questions where sender=$1 and created_at > now() - interval '7 days'", [me.id]);
-        if (week[0].n >= 5) return fail("Você já mandou 5 mensagens anônimas nos últimos 7 dias.");
+        const sentN = await q("select count(*)::int as n from jc_questions where sender=$1 and anon_round=$2", [me.id, anon.number]);
+        if (sentN[0].n >= 3) return fail("Você já mandou 3 mensagens nesta rodada.");
         const ex = await q("select id from jc_participants where id=$1", [to]);
         if (!ex[0]) return fail("Pessoa não encontrada.");
-        await q("insert into jc_questions(sender,recipient,text,kind) values($1,$2,$3,$4)", [me.id, to, text, kind]);
+        await q("insert into jc_questions(sender,recipient,text,kind,dest,anon_round) values($1,$2,$3,$4,$5,$6)", [me.id, to, text, anon.kind, anon.dest, anon.number]);
         return ok();
       }
       if (action === "answer") {
         const id = parseInt(body.id, 10);
-        const mode = ["publica", "privada", "dispensada"].includes(body.mode) ? body.mode : null;
+        const mode = ["privada", "dispensada"].includes(body.mode) ? body.mode : null;
         if (!mode) return fail("Opção inválida.");
-        const rows = await q("select id,text,kind from jc_questions where id=$1 and recipient=$2 and status='aprovada' and answer_mode is null", [id, me.id]);
+        const rows = await q("select id from jc_questions where id=$1 and recipient=$2 and status='aprovada' and answer_mode is null", [id, me.id]);
         if (!rows[0]) return fail("Mensagem não encontrada.");
-        const kind = rows[0].kind || "pergunta";
         const answer = mode === "dispensada" ? null : (clean(body.answer, 500) || null);
-        if (mode !== "dispensada" && kind === "pergunta" && !answer) return fail("Escreva sua resposta.");
         await q("update jc_questions set answer=$1, answer_mode=$2 where id=$3", [answer, mode, id]);
-        if (mode === "publica") {
-          const head = { pergunta: "❓ Pergunta anônima", elogio: "🌷 Elogio anônimo", cantada: "😏 Cantada anônima" }[kind];
-          await q("insert into jc_posts(text) values($1)", [`${head} para ${me.name}: "${rows[0].text}"` + (answer ? `\n💬 ${me.name}: ${answer}` : "")]);
-        }
         return ok();
       }
       if (action === "report") {
@@ -193,7 +205,7 @@ export async function POST(req, { params }) {
       const choices = await q("select count(*)::int as n from jc_choices where round=$1", [round.number]);
       const lastClosed = round.open ? round.number - 1 : round.number;
       const matches = await q("select count(*)::int as n from jc_matches where round=$1", [lastClosed]);
-      const pending = await q(`select q.id,q.text,q.kind,p.name as recipient from jc_questions q join jc_participants p on p.id=q.recipient
+      const pending = await q(`select q.id,q.text,q.kind,q.dest,p.name as recipient from jc_questions q join jc_participants p on p.id=q.recipient
                                where q.status='pendente' order by q.created_at`);
       const reports = await q(`select q.id,q.text,q.kind,p.name as recipient from jc_questions q join jc_participants p on p.id=q.recipient
                                where q.status='denunciada' order by q.created_at`);
@@ -213,7 +225,7 @@ export async function POST(req, { params }) {
         notEntered: participants.filter(p => !p.consented).map(p => p.name),
         neverParticipated: round.number > 0 ? entered.filter(p => !everSet.has(p.id)).map(p => p.name) : [],
       };
-      return ok({ round, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
+      return ok({ round, anon: await anonInfo(), stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
     }
     if (action === "add_people") {
       const names = String(body.names || "").split(/\n|,/).map(n => clean(n, 40)).filter(Boolean).slice(0, 100);
@@ -233,8 +245,34 @@ export async function POST(req, { params }) {
       await q("update jc_participants set code=$1 where id=$2", [code, parseInt(body.id, 10)]);
       return ok({ code });
     }
-    if (action === "approve" || action === "reject") {
-      await q("update jc_questions set status=$1 where id=$2 and status='pendente'", [action === "approve" ? "aprovada" : "recusada", parseInt(body.id, 10)]);
+    if (action === "reject") {
+      await q("update jc_questions set status='recusada' where id=$1 and status='pendente'", [parseInt(body.id, 10)]);
+      return ok();
+    }
+    if (action === "approve") {
+      const dest = body.dest === "pessoa" ? "pessoa" : "grupo";
+      const rows = await q(`update jc_questions q set status='aprovada', dest=$2, answer_mode=case when $2='grupo' then 'grupo' else null end
+                            from jc_participants p where q.id=$1 and q.status='pendente' and p.id=q.recipient
+                            returning q.kind, q.text, p.name`, [parseInt(body.id, 10), dest]);
+      if (!rows[0]) return fail("Mensagem não encontrada.");
+      if (dest === "grupo") await post(`${HEAD[rows[0].kind] || HEAD.pergunta} para ${rows[0].name}: "${rows[0].text}"`);
+      return ok();
+    }
+    if (action === "anon_open") {
+      const anon = await anonInfo();
+      if (anon.open) return fail("Já tem uma rodada anônima aberta.");
+      const kind = KINDS.includes(body.kind) ? body.kind : null;
+      if (!kind) return fail("Escolha o tipo da rodada.");
+      const dest = body.dest === "pessoa" ? "pessoa" : "grupo";
+      await setSetting("anon_round", anon.number + 1);
+      await setSetting("anon_kind", kind);
+      await setSetting("anon_dest", dest);
+      await post(`${HEAD[kind].split(" ")[0]} Rodada de ${ROUND_NAME[kind]} aberta! Entre no app e mande a sua, sem o seu nome. ` +
+        (dest === "grupo" ? "As mensagens aprovadas vão aparecer aqui no grupo. 👀" : "Cada mensagem aprovada chega só para a pessoa, no app."));
+      return ok();
+    }
+    if (action === "anon_close") {
+      await setSetting("anon_kind", "");
       return ok();
     }
     if (action === "warn" || action === "archive") {
@@ -255,13 +293,13 @@ export async function POST(req, { params }) {
     }
     if (action === "round_open") {
       if (round.open) return fail("A rodada já está aberta.");
-      const hours = Math.min(Math.max(parseFloat(body.hours) || 2, 0.5), 24);
-      const ends = Date.now() + hours * 3600 * 1000;
+      const h = parseFloat(body.hours) || 0;
+      const ends = h > 0 ? Date.now() + Math.min(Math.max(h, 0.5), 24) * 3600 * 1000 : null;
       const next = round.number + 1;
       await setSetting("round", next);
       await setSetting("round_open", "1");
-      await setSetting("round_ends", String(ends));
-      await q("insert into jc_posts(text) values($1)", [`💌 Rodada ${next} do match secreto aberta até as ${hora(ends)}! Entre no app e faça sua escolha. Só quem se escolher de volta fica sabendo.`]);
+      await setSetting("round_ends", ends ? String(ends) : "");
+      await post(`💌 Rodada ${next} do match secreto aberta${ends ? ` até as ${hora(ends)}` : ""}! Entre no app e faça sua escolha. Só quem se escolher de volta fica sabendo.`);
       return ok();
     }
     if (action === "change_password") {

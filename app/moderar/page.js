@@ -14,7 +14,8 @@ export default function Moderar() {
   const [toast, setToast] = useState("");
   const [showCodes, setShowCodes] = useState(false);
   const [chg, setChg] = useState({ old: "", password: "" });
-  const [hours, setHours] = useState("2");
+  const [hours, setHours] = useState("0");
+  const [aKind, setAKind] = useState("cantada"); const [aDest, setADest] = useState("grupo");
 
   const show = m => { setToast(m); clearTimeout(show._t); show._t = setTimeout(() => setToast(""), 2800); };
   async function load() {
@@ -88,20 +89,36 @@ export default function Moderar() {
 
     <div className="card"><h2>Rodada do match</h2>
       {d.round.open ? (<>
-        <p>Rodada {d.round.number} aberta{d.round.endsLabel ? ` até as ${d.round.endsLabel}. Ela fecha sozinha nesse horário e avisa os matches.` : "."}</p>
+        <p>Rodada {d.round.number} aberta{d.round.endsLabel ? ` até as ${d.round.endsLabel}. Ela fecha sozinha nesse horário e avisa os matches.` : ". Ela fica aberta até você encerrar."}</p>
         <button className="btn" onClick={() => window.confirm("Encerrar agora e avisar os matches?") && act("round_close", {}, "Rodada encerrada")}>Encerrar agora</button></>)
         : (<>
-        <p>{d.round.number > 0 ? `Rodada ${d.round.number} encerrada. Os matches já foram avisados em segredo.` : "Nenhuma rodada ainda."} Abra uma rodada relâmpago quando quiser animar o grupo.</p>
+        <p>{d.round.number > 0 ? `Rodada ${d.round.number} encerrada. Os matches já foram avisados em segredo.` : "Nenhuma rodada ainda."} Abra uma rodada quando quiser animar o grupo.</p>
         <div className="row"><select value={hours} onChange={e => setHours(e.target.value)} style={{ width: "auto" }}>
-          <option value="1">por 1 hora</option><option value="2">por 2 horas</option><option value="3">por 3 horas</option><option value="6">por 6 horas</option></select>
+          <option value="0">sem horário (eu encerro)</option><option value="1">por 1 hora</option><option value="2">por 2 horas</option><option value="3">por 3 horas</option><option value="6">por 6 horas</option></select>
         <button className="btn lav" onClick={() => act("round_open", { hours }, "Rodada aberta")}>Abrir rodada {d.round.number + 1}</button></div></>)}
+    </div>
+
+    <div className="card"><h2>Rodada anônima</h2>
+      {d.anon.open ? (<>
+        <p>Rodada de <b>{{ pergunta: "pergunta anônima", elogio: "elogio anônimo", cantada: "cantada anônima" }[d.anon.kind]}</b> aberta. {d.anon.dest === "grupo" ? "As mensagens aprovadas vão para o grupo." : "As mensagens aprovadas chegam só para a pessoa."}</p>
+        <button className="btn" onClick={() => act("anon_close", {}, "Rodada anônima encerrada")}>Encerrar rodada</button>
+        <p className="note">As mensagens que já chegaram continuam na fila abaixo para você aprovar.</p></>)
+        : (<>
+        <p>Escolha o tipo de hoje e para onde vão as mensagens. A rodada fica aberta até você encerrar.</p>
+        <div className="row" style={{ margin: "8px 0" }}>{Object.entries({ pergunta: "❓ Pergunta", elogio: "🌷 Elogio", cantada: "😏 Cantada" }).map(([k, v]) => <button key={k} className={`btn small ${aKind === k ? "" : "ghost"}`} onClick={() => setAKind(k)}>{v}</button>)}</div>
+        <div className="row" style={{ margin: "8px 0" }}>
+          <button className={`btn small ${aDest === "grupo" ? "" : "ghost"}`} onClick={() => setADest("grupo")}>👥 Vai para o grupo</button>
+          <button className={`btn small ${aDest === "pessoa" ? "" : "ghost"}`} onClick={() => setADest("pessoa")}>🔒 Só para a pessoa</button></div>
+        <button className="btn lav" onClick={() => act("anon_open", { kind: aKind, dest: aDest }, "Rodada anônima aberta")}>Abrir rodada</button></>)}
     </div>
 
     <div className="card"><h2>Mensagens anônimas para aprovar ({d.pending.length})</h2>
       {d.pending.length === 0 && <p>Nada esperando. 🌿</p>}
       {d.pending.map(q => <div key={q.id} className="msg"><span className="tag">{{ pergunta: "❓ Pergunta", elogio: "🌷 Elogio", cantada: "😏 Cantada" }[q.kind || "pergunta"]}</span> para <b>{q.recipient}</b><div style={{ margin: "6px 0" }}>“{q.text}”</div>
-        <div className="row"><button className="btn small alt" onClick={() => act("approve", { id: q.id }, "Aprovada e entregue")}>Aprovar</button>
+        <div className="row"><button className={`btn small ${q.dest === "grupo" ? "alt" : "ghost"}`} onClick={() => act("approve", { id: q.id, dest: "grupo" }, "Aprovada: pronta para colar no grupo")}>👥 Aprovar para o grupo</button>
+          <button className={`btn small ${q.dest === "pessoa" ? "alt" : "ghost"}`} onClick={() => act("approve", { id: q.id, dest: "pessoa" }, "Aprovada: entregue só para a pessoa")}>🔒 Aprovar só para a pessoa</button>
           <button className="btn small ghost" onClick={() => act("reject", { id: q.id }, "Recusada")}>Recusar</button></div></div>)}
+      {d.pending.length > 0 && <p className="note">Você decide em cada mensagem: para o grupo ou só para a pessoa.</p>}
     </div>
 
     {d.reports.length > 0 && <div className="card"><h2>Denúncias ({d.reports.length})</h2>
@@ -111,7 +128,7 @@ export default function Moderar() {
       <p className="note">A advertência chega a quem enviou sem que você ou a pessoa denunciante saibam quem é.</p></div>}
 
     <div className="card"><h2>Pronto para colar no grupo ({d.posts.length})</h2>
-      {d.posts.length === 0 && <p>Respostas autorizadas e avisos de rodada aparecem aqui.</p>}
+      {d.posts.length === 0 && <p>Mensagens aprovadas para o grupo e avisos de rodada aparecem aqui.</p>}
       {d.posts.map(p => <div key={p.id} className="msg sage">{p.text}<div className="row" style={{ marginTop: 8 }}>
         <button className="btn small ghost" onClick={() => copyText(p.text).then(() => show("Copiado"))}>Copiar</button>
         <button className="btn small ghost" onClick={() => act("post_done", { id: p.id })}>Já colei</button></div></div>)}

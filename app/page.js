@@ -8,7 +8,7 @@ function useToast() {
   const show = m => { setT(m); clearTimeout(show._t); show._t = setTimeout(() => setT(""), 2800); };
   return [t, show];
 }
-const statusTxt = { pendente: "aguardando a moderadora", aprovada: "entregue", recusada: "não aprovada", denunciada: "entregue", advertida: "entregue", arquivada: "entregue" };
+const statusTxt = q => q.status === "pendente" ? "aguardando a moderadora" : q.status === "recusada" ? "não aprovada" : q.dest === "grupo" ? "foi para o grupo" : "entregue só para a pessoa";
 
 function Login({ onDone }) {
   const [code, setCode] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
@@ -28,9 +28,9 @@ function Rules({ consent, onConsent }) {
   return (<div className="card"><h2>Regras e privacidade</h2><ul className="rules">
     <li>Participar é voluntário. Você pode excluir seus dados a qualquer momento, no fim desta página.</li>
     <li>Match secreto: uma escolha por rodada. Escolhas que não foram correspondidas não aparecem para ninguém, nem para a moderadora.</li>
-    <li>Mensagens anônimas (perguntas, elogios e cantadas) passam pela moderadora antes de chegar. Seu nome não aparece para quem recebe nem na tela da moderadora.</li>
-    <li>O sistema guarda quem enviou cada mensagem para controlar o limite semanal e para que a moderadora possa advertir, sem saber quem é, quem enviar algo ofensivo.</li>
-    <li>Nenhuma rejeição é publicada. Respostas só vão para o grupo se você autorizar.</li>
+    <li>Mensagens anônimas (perguntas, elogios e cantadas) acontecem em rodadas que a moderadora abre. Toda mensagem passa por ela antes, e é ela quem decide se vai para o grupo ou só para a pessoa. Seu nome não aparece para quem recebe nem na tela da moderadora.</li>
+    <li>O sistema guarda quem enviou cada mensagem para controlar o limite por rodada e para que a moderadora possa advertir, sem saber quem é, quem enviar algo ofensivo.</li>
+    <li>Nenhuma rejeição é publicada. Se você responder a uma mensagem que chegou só para você, só quem mandou vê a resposta.</li>
     <li>Guardamos apenas seu primeiro nome, suas escolhas e suas mensagens. Nada de telefone.</li>
     <li>O app e os dados ficam na conta da moderadora. Quem administra o banco de dados tem acesso técnico a ele e se compromete a não consultar escolhas e remetentes.</li>
   </ul>{consent && <button className="btn" onClick={onConsent}>Li e aceito</button>}</div>);
@@ -42,7 +42,7 @@ export default function Home() {
   const [tab, setTab] = useState("inicio");
   const [toast, show] = useToast();
   const [choice, setChoice] = useState(null);
-  const [qTo, setQTo] = useState(""); const [qKind, setQKind] = useState("pergunta"); const [qText, setQText] = useState(""); const [mailText, setMailText] = useState("");
+  const [qTo, setQTo] = useState(""); const [qText, setQText] = useState(""); const [mailText, setMailText] = useState("");
   const [answers, setAnswers] = useState({});
 
   const load = useCallback(async () => {
@@ -72,6 +72,7 @@ export default function Home() {
     <div className="card"><h2>Oi, {data.name} 🌻</h2><p>Antes de começar, leia como o app funciona.</p></div>
     <Rules consent onConsent={() => act("consent", {}, "Tudo certo, pode começar!")} /></div>);
 
+  const K = { pergunta: { ic: "❓", label: "Pergunta", round: "pergunta anônima", ph: "Ex.: Como seria o seu domingo perfeito?" }, elogio: { ic: "🌷", label: "Elogio", round: "elogio anônimo", ph: "Ex.: Admiro o jeito como você fala da sua família." }, cantada: { ic: "😏", label: "Cantada", round: "cantada anônima", ph: "Ex.: Se sorriso fosse crime, você pegava prisão perpétua." } };
   const pending = data.received.filter(q => !q.answer_mode);
   const av = (name, i) => <div className="av" style={{ background: colors[i % colors.length] }}>{name[0]}</div>;
 
@@ -79,7 +80,7 @@ export default function Home() {
     <div className="card"><h2>Oi, {data.name} 🌻</h2><p>Aqui você conhece as pessoas do grupo sem exposição. Nada que você escolhe aparece para os outros sem o seu aceite.</p></div>
     <div className="card"><h2>Agora</h2>
       <div className="msg rose">💌 {data.round.open ? `Rodada ${data.round.number} do match aberta${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}: ${data.choice ? "sua escolha está guardada." : "você ainda não escolheu."}` : "Nenhuma rodada do match aberta agora. A moderadora avisa no grupo quando abrir."}</div>
-      <div className="msg">❓ {pending.length} mensagem(ns) anônima(s) esperando por você.</div>
+      <div className="msg">🤫 {data.anon.open ? `Rodada de ${K[data.anon.kind].round} aberta! Mande a sua na aba Anônimas.` : "Nenhuma rodada anônima aberta agora."}{pending.length > 0 ? ` Você tem ${pending.length} mensagem(ns) esperando por você.` : ""}</div>
     </div>
     {data.notices.length > 0 && <div className="card"><h2>Avisos</h2>{data.notices.map((n, i) => <div key={i} className="msg sage">{n.text}</div>)}</div>}
   </>);
@@ -94,33 +95,33 @@ export default function Home() {
         <button className="btn ghost" onClick={() => { setChoice("ninguem"); act("choose", { chosen: "ninguem" }, "Tudo bem, ninguém desta vez"); }}>Ninguém desta vez</button>
       </div>
       {data.choice && <p className="ok" style={{ marginTop: 10 }}>✓ {data.choice === "ninguem" ? "Você ficou de fora desta rodada." : "Escolha guardada. Pode mudar até a rodada fechar."}</p>}
-    </>) : <p>Nenhuma rodada aberta agora. A moderadora avisa no grupo quando abrir a próxima, que fica aberta por algumas horas.</p>}
+    </>) : <p>Nenhuma rodada aberta agora. A moderadora avisa no grupo quando abrir a próxima.</p>}
   </div>);
 
-  const K = { pergunta: { ic: "❓", label: "Pergunta", ph: "Ex.: Como seria o seu domingo perfeito?" }, elogio: { ic: "🌷", label: "Elogio", ph: "Ex.: Admiro o jeito como você fala da sua família." }, cantada: { ic: "😏", label: "Cantada", ph: "Ex.: Se sorriso fosse crime, você pegava prisão perpétua." } };
   const tagOf = k => `${K[k || "pergunta"].ic} ${K[k || "pergunta"].label}`;
   const perguntas = (<>
-    <div className="card"><h2>Mensagem anônima</h2>
-      <p>Mande uma pergunta, um elogio ou uma cantada para alguém do grupo, sem o seu nome. A moderadora aprova antes de chegar, e a pessoa decide se vai para o grupo.</p>
-      <div className="row" style={{ margin: "10px 0" }}>{Object.entries(K).map(([k, v]) => <button key={k} className={`btn small ${qKind === k ? "" : "ghost"}`} onClick={() => setQKind(k)}>{v.ic} {v.label}</button>)}</div>
+    <div className="card">{data.anon.open ? (<><h2>{K[data.anon.kind].ic} Rodada de {K[data.anon.kind].round}</h2>
+      <p>Mande para alguém do grupo, sem o seu nome. A moderadora aprova antes. {data.anon.dest === "grupo" ? "Nesta rodada, as mensagens aprovadas vão para o grupo." : "Nesta rodada, cada mensagem aprovada chega só para a pessoa."}</p>
       <div className="field"><span>Para quem</span><select value={qTo} onChange={e => setQTo(e.target.value)}><option value="">Escolha a pessoa</option>{data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
-      <div className="field"><span>Sua mensagem</span><textarea maxLength={200} value={qText} onChange={e => setQText(e.target.value)} placeholder={K[qKind].ph} /></div>
-      <button className="btn" disabled={data.weekCount >= 5 || !qTo || qText.trim().length < 5} onClick={async () => { if (await act("ask", { to: qTo, text: qText, kind: qKind }, "Enviada para a moderadora")) setQText(""); }}>Enviar anonimamente</button>
-      <p className="note">{5 - data.weekCount > 0 ? `Você ainda pode mandar ${5 - data.weekCount} esta semana.` : "Você já mandou 5 mensagens nos últimos 7 dias."}</p>
-      {data.sent.map((q, i) => <div key={i} className="msg"><span className="tag">{tagOf(q.kind)}</span> para {q.recipient}: “{q.text}” <span className="tag">{statusTxt[q.status]}</span>{q.answer && <div style={{ marginTop: 6 }}>💬 {q.answer}</div>}</div>)}
+      <div className="field"><span>Sua mensagem</span><textarea maxLength={200} value={qText} onChange={e => setQText(e.target.value)} placeholder={K[data.anon.kind].ph} /></div>
+      <button className="btn" disabled={data.inRound >= 3 || !qTo || qText.trim().length < 5} onClick={async () => { if (await act("ask", { to: qTo, text: qText }, "Enviada para a moderadora")) setQText(""); }}>Enviar anonimamente</button>
+      <p className="note">{3 - data.inRound > 0 ? `Você pode mandar mais ${3 - data.inRound} nesta rodada.` : "Você já mandou 3 nesta rodada."}</p></>)
+      : (<><h2>Mensagens anônimas</h2><p>Nenhuma rodada aberta agora. A moderadora avisa no grupo quando abrir uma rodada de pergunta, elogio ou cantada anônima.</p></>)}
+      {data.sent.length > 0 && <h3 style={{ marginTop: 14 }}>Que você mandou</h3>}
+      {data.sent.map((q, i) => <div key={i} className="msg"><span className="tag">{tagOf(q.kind)}</span> para {q.recipient}: “{q.text}” <span className="tag">{statusTxt(q)}</span>{q.answer && <div style={{ marginTop: 6 }}>💬 {q.answer}</div>}</div>)}
     </div>
     <div className="card"><h2>Para você</h2>
       {data.received.length === 0 && <p>Nenhuma mensagem ainda.</p>}
-      {data.received.map(q => { const isQ = (q.kind || "pergunta") === "pergunta"; return <div key={q.id} className="msg rose"><span className="tag">{tagOf(q.kind)}</span><div style={{ marginTop: 6 }}>“{q.text}”</div>
-        {!q.answer_mode ? (<><div className="field"><textarea value={answers[q.id] || ""} onChange={e => setAnswers({ ...answers, [q.id]: e.target.value })} placeholder={isQ ? "Sua resposta" : "Quer responder? (opcional)"} /></div>
+      {data.received.map(q => <div key={q.id} className="msg rose"><span className="tag">{tagOf(q.kind)}</span><div style={{ marginTop: 6 }}>“{q.text}”</div>
+        {q.dest === "grupo" ? <div className="note">Esta foi para o grupo. 👀</div>
+        : !q.answer_mode ? (<><div className="field"><textarea value={answers[q.id] || ""} onChange={e => setAnswers({ ...answers, [q.id]: e.target.value })} placeholder="Quer responder? Só quem mandou vai ver." /></div>
           <div className="row">
-            <button className="btn small alt" onClick={() => act("answer", { id: q.id, answer: answers[q.id], mode: "publica" }, "A moderadora vai publicar no grupo")}>{isQ ? "Responder e publicar no grupo" : "Publicar no grupo"}</button>
-            <button className="btn small ghost" onClick={() => act("answer", { id: q.id, answer: answers[q.id], mode: "privada" }, isQ ? "Só quem perguntou vai ver" : "Guardado só para você")}>{isQ ? "Responder só em segredo" : "Guardar só para mim"}</button>
-            <button className="btn small ghost" onClick={() => act("answer", { id: q.id, mode: "dispensada" }, "Mensagem dispensada")}>{isQ ? "Não responder" : "Dispensar"}</button>
+            <button className="btn small alt" disabled={!(answers[q.id] || "").trim()} onClick={() => act("answer", { id: q.id, answer: answers[q.id], mode: "privada" }, "Resposta enviada em segredo")}>Responder</button>
+            <button className="btn small ghost" onClick={() => act("answer", { id: q.id, mode: "dispensada" }, "Guardada só para você")}>Só guardar</button>
             <button className="btn small ghost" onClick={() => act("report", { id: q.id }, "Denúncia enviada à moderadora")}>Denunciar</button>
           </div></>)
-          : <div className="note">{q.answer_mode === "publica" ? "✓ Enviada para a moderadora publicar" : q.answer_mode === "privada" ? (isQ ? "✓ Só quem perguntou vê sua resposta" : "✓ Guardada só para você") : "Dispensada. Quem enviou não é avisado."}</div>}
-      </div>; })}
+          : <div className="note">{q.answer ? `✓ Você respondeu: ${q.answer}` : "✓ Guardada só para você"}</div>}
+      </div>)}
     </div>
     <div className="card"><h2>Correio para a moderadora</h2><p>Sugestão ou algo que precisa de atenção. Chega sem o seu nome.</p>
       <textarea maxLength={600} value={mailText} onChange={e => setMailText(e.target.value)} />
