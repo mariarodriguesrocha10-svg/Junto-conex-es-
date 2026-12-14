@@ -29,6 +29,7 @@ function Rules({ consent, onConsent }) {
     <li>Participar é voluntário. Você pode excluir seus dados a qualquer momento, no fim desta página.</li>
     <li>Match secreto: uma escolha por rodada. Escolhas que não foram correspondidas não aparecem para ninguém, nem para a moderadora.</li>
     <li>Mensagens anônimas (perguntas, elogios e cantadas) acontecem em rodadas que a moderadora abre. Toda mensagem passa por ela antes, e é ela quem decide se vai para o grupo ou só para a pessoa. Seu nome não aparece para quem recebe nem na tela da moderadora.</li>
+    <li>Na rodada de elogio sorteado, o app sorteia ao acaso quem elogia quem. O sorteio não usa as escolhas do match.</li>
     <li>O sistema guarda quem enviou cada mensagem para controlar o limite por rodada e para que a moderadora possa advertir, sem saber quem é, quem enviar algo ofensivo.</li>
     <li>Nenhuma rejeição é publicada. Se você responder a uma mensagem que chegou só para você, só quem mandou vê a resposta.</li>
     <li>Guardamos apenas seu primeiro nome, suas escolhas e suas mensagens. Nada de telefone.</li>
@@ -80,7 +81,7 @@ export default function Home() {
     <div className="card"><h2>Oi, {data.name} 🌻</h2><p>Aqui você conhece as pessoas do grupo sem exposição. Nada que você escolhe aparece para os outros sem o seu aceite.</p></div>
     <div className="card"><h2>Agora</h2>
       <div className="msg rose">💌 {data.round.open ? `Rodada ${data.round.number} do match aberta${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}: ${data.choice ? "sua escolha está guardada." : "você ainda não escolheu."}` : "Nenhuma rodada do match aberta agora. A moderadora avisa no grupo quando abrir."}</div>
-      <div className="msg">🤫 {data.anon.open ? `Rodada de ${K[data.anon.kind].round} aberta! Mande a sua na aba Anônimas.` : "Nenhuma rodada anônima aberta agora."}{pending.length > 0 ? ` Você tem ${pending.length} mensagem(ns) esperando por você.` : ""}</div>
+      <div className="msg">🤫 {data.anon.open ? (data.anon.pairs ? (data.partner ? `Rodada de elogio sorteado: você elogia ${data.partner.name}! Mande na aba Anônimas.` : "Rodada de elogio sorteado aberta.") : `Rodada de ${K[data.anon.kind].round} aberta! Mande a sua na aba Anônimas.`) : "Nenhuma rodada anônima aberta agora."}{pending.length > 0 ? ` Você tem ${pending.length} mensagem(ns) esperando por você.` : ""}</div>
     </div>
     {data.notices.length > 0 && <div className="card"><h2>Avisos</h2>{data.notices.map((n, i) => <div key={i} className="msg sage">{n.text}</div>)}</div>}
   </>);
@@ -100,12 +101,14 @@ export default function Home() {
 
   const tagOf = k => `${K[k || "pergunta"].ic} ${K[k || "pergunta"].label}`;
   const perguntas = (<>
-    <div className="card">{data.anon.open ? (<><h2>{K[data.anon.kind].ic} Rodada de {K[data.anon.kind].round}</h2>
-      <p>Mande para alguém do grupo, sem o seu nome. A moderadora aprova antes. {data.anon.dest === "grupo" ? "Nesta rodada, as mensagens aprovadas vão para o grupo." : "Nesta rodada, cada mensagem aprovada chega só para a pessoa."}</p>
-      <div className="field"><span>Para quem</span><select value={qTo} onChange={e => setQTo(e.target.value)}><option value="">Escolha a pessoa</option>{data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+    <div className="card">{data.anon.open ? (<><h2>{K[data.anon.kind].ic} {data.anon.pairs ? "Rodada de elogio sorteado" : `Rodada de ${K[data.anon.kind].round}`}</h2>
+      <p>{data.anon.pairs ? "Mande o seu elogio, sem o seu nome." : "Mande para alguém do grupo, sem o seu nome."} A moderadora aprova antes. {data.anon.dest === "grupo" ? "Nesta rodada, as mensagens aprovadas vão para o grupo." : "Nesta rodada, cada mensagem aprovada chega só para a pessoa."}</p>
+      {data.anon.pairs ? (data.partner ? <div className="msg rose">O app sorteou, ao acaso: hoje você elogia <b>{data.partner.name}</b>. Fale do que a pessoa já contou ou mostrou no grupo.</div> : <p>Você entrou depois do sorteio desta rodada. Fica para a próxima! 🌷</p>)
+        : <div className="field"><span>Para quem</span><select value={qTo} onChange={e => setQTo(e.target.value)}><option value="">Escolha a pessoa</option>{data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
+      {(!data.anon.pairs || data.partner) && (() => { const max = data.anon.pairs ? 1 : 3; const to = data.anon.pairs ? data.partner.id : qTo; return (<>
       <div className="field"><span>Sua mensagem</span><textarea maxLength={200} value={qText} onChange={e => setQText(e.target.value)} placeholder={K[data.anon.kind].ph} /></div>
-      <button className="btn" disabled={data.inRound >= 3 || !qTo || qText.trim().length < 5} onClick={async () => { if (await act("ask", { to: qTo, text: qText }, "Enviada para a moderadora")) setQText(""); }}>Enviar anonimamente</button>
-      <p className="note">{3 - data.inRound > 0 ? `Você pode mandar mais ${3 - data.inRound} nesta rodada.` : "Você já mandou 3 nesta rodada."}</p></>)
+      <button className="btn" disabled={data.inRound >= max || !to || qText.trim().length < 5} onClick={async () => { if (await act("ask", { to, text: qText }, "Enviada para a moderadora")) setQText(""); }}>Enviar anonimamente</button>
+      <p className="note">{data.anon.pairs ? (data.inRound ? "Seu elogio já foi enviado." : "Um elogio por rodada.") : 3 - data.inRound > 0 ? `Você pode mandar mais ${3 - data.inRound} nesta rodada.` : "Você já mandou 3 nesta rodada."}</p></>); })()}</>)
       : (<><h2>Mensagens anônimas</h2><p>Nenhuma rodada aberta agora. A moderadora avisa no grupo quando abrir uma rodada de pergunta, elogio ou cantada anônima.</p></>)}
       {data.sent.length > 0 && <h3 style={{ marginTop: 14 }}>Que você mandou</h3>}
       {data.sent.map((q, i) => <div key={i} className="msg"><span className="tag">{tagOf(q.kind)}</span> para {q.recipient}: “{q.text}” <span className="tag">{statusTxt(q)}</span>{q.answer && <div style={{ marginTop: 6 }}>💬 {q.answer}</div>}</div>)}

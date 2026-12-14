@@ -15,7 +15,7 @@ export default function Moderar() {
   const [showCodes, setShowCodes] = useState(false);
   const [chg, setChg] = useState({ old: "", password: "" });
   const [hours, setHours] = useState("0");
-  const [aKind, setAKind] = useState("cantada"); const [aDest, setADest] = useState("grupo");
+  const [aKind, setAKind] = useState("cantada"); const [aPairs, setAPairs] = useState(false); const [aDest, setADest] = useState("grupo");
 
   const show = m => { setToast(m); clearTimeout(show._t); show._t = setTimeout(() => setToast(""), 2800); };
   async function load() {
@@ -100,16 +100,17 @@ export default function Moderar() {
 
     <div className="card"><h2>Rodada anônima</h2>
       {d.anon.open ? (<>
-        <p>Rodada de <b>{{ pergunta: "pergunta anônima", elogio: "elogio anônimo", cantada: "cantada anônima" }[d.anon.kind]}</b> aberta. {d.anon.dest === "grupo" ? "As mensagens aprovadas vão para o grupo." : "As mensagens aprovadas chegam só para a pessoa."}</p>
+        <p>Rodada de <b>{d.anon.pairs ? "elogio sorteado" : { pergunta: "pergunta anônima", elogio: "elogio anônimo", cantada: "cantada anônima" }[d.anon.kind]}</b> aberta. {d.anon.dest === "grupo" ? "As mensagens aprovadas vão para o grupo." : "As mensagens aprovadas chegam só para a pessoa."}</p>
         <button className="btn" onClick={() => act("anon_close", {}, "Rodada anônima encerrada")}>Encerrar rodada</button>
         <p className="note">As mensagens que já chegaram continuam na fila abaixo para você aprovar.</p></>)
         : (<>
         <p>Escolha o tipo de hoje e para onde vão as mensagens. A rodada fica aberta até você encerrar.</p>
         <div className="row" style={{ margin: "8px 0" }}>{Object.entries({ pergunta: "❓ Pergunta", elogio: "🌷 Elogio", cantada: "😏 Cantada" }).map(([k, v]) => <button key={k} className={`btn small ${aKind === k ? "" : "ghost"}`} onClick={() => setAKind(k)}>{v}</button>)}</div>
+        {aKind === "elogio" && <label className="row" style={{ margin: "8px 0", gap: 8, alignItems: "center" }}><input type="checkbox" checked={aPairs} onChange={e => setAPairs(e.target.checked)} style={{ width: "auto" }} /> 🎲 O app sorteia quem elogia quem</label>}
         <div className="row" style={{ margin: "8px 0" }}>
           <button className={`btn small ${aDest === "grupo" ? "" : "ghost"}`} onClick={() => setADest("grupo")}>👥 Vai para o grupo</button>
           <button className={`btn small ${aDest === "pessoa" ? "" : "ghost"}`} onClick={() => setADest("pessoa")}>🔒 Só para a pessoa</button></div>
-        <button className="btn lav" onClick={() => act("anon_open", { kind: aKind, dest: aDest }, "Rodada anônima aberta")}>Abrir rodada</button></>)}
+        <button className="btn lav" onClick={() => act("anon_open", { kind: aKind, dest: aDest, pairs: aKind === "elogio" && aPairs }, "Rodada anônima aberta")}>Abrir rodada</button></>)}
     </div>
 
     <div className="card"><h2>Mensagens anônimas para aprovar ({d.pending.length})</h2>

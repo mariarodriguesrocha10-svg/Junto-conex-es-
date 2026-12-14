@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "node:crypto";
 import { q, getSetting, setSetting, hasDatabase } from "../../../lib/db";
 import { hashPassword, checkPassword, setSession, readSession, clearSession, newCode } from "../../../lib/auth";
 
@@ -50,6 +51,7 @@ async function anonInfo() {
     open: KINDS.includes(kind),
     kind: KINDS.includes(kind) ? kind : null,
     dest: (await getSetting("anon_dest")) === "pessoa" ? "pessoa" : "grupo",
+    pairs: KINDS.includes(kind) && (await getSetting("anon_pairs")) === "1",
   };
 }
 
@@ -134,8 +136,9 @@ export async function POST(req, { params }) {
           `select id, kind, dest, text, answer, answer_mode from jc_questions where recipient=$1 and status in ('aprovada') order by created_at desc limit 30`, [me.id]);
         const notices = await q("select text, created_at from jc_notices where participant=$1 order by created_at desc limit 20", [me.id]);
         const anon = await anonInfo();
+        const partner = anon.pairs ? (await q("select p.id,p.name from jc_pairs x join jc_participants p on p.id=x.receiver where x.anon_round=$1 and x.giver=$2", [anon.number, me.id]))[0] || null : null;
         const inRound = anon.open ? (await q("select count(*)::int as n from jc_questions where sender=$1 and anon_round=$2", [me.id, anon.number]))[0].n : 0;
-        return ok({ anon, inRound,
+        return ok({ anon, inRound, partner,
           name: me.name, consented: Boolean(me.consented_at), round, lastClosed,
           choice: choice[0] ? (choice[0].chosen ?? "ninguem") : null,
           matches: matches.map(m => m.name), people, sent, received, notices,
@@ -161,7 +164,12 @@ export async function POST(req, { params }) {
         if (text.length < 5) return fail("Escreva a mensagem.");
         if (to === me.id) return fail("Escolha outra pessoa.");
         const sentN = await q("select count(*)::int as n from jc_questions where sender=$1 and anon_round=$2", [me.id, anon.number]);
-        if (sentN[0].n >= 3) return fail("Você já mandou 3 mensagens nesta rodada.");
+        const max = anon.pairs ? 1 : 3;
+        if (sentN[0].n >= max) return fail(anon.pairs ? "Você já mandou o seu elogio nesta rodada." : "Você já mandou 3 mensagens nesta rodada.");
+        if (anon.pairs) {
+          const pr = await q("select receiver from jc_pairs where anon_round=$1 and giver=$2", [anon.number, me.id]);
+          if (!pr[0] || pr[0].receiver !== to) return fail("Nesta rodada, o app sorteou quem você elogia.");
+        }
         const ex = await q("select id from jc_participants where id=$1", [to]);
         if (!ex[0]) return fail("Pessoa não encontrada.");
         await q("insert into jc_questions(sender,recipient,text,kind,dest,anon_round) values($1,$2,$3,$4,$5,$6)", [me.id, to, text, anon.kind, anon.dest, anon.number]);
@@ -264,10 +272,28 @@ export async function POST(req, { params }) {
       const kind = KINDS.includes(body.kind) ? body.kind : null;
       if (!kind) return fail("Escolha o tipo da rodada.");
       const dest = body.dest === "pessoa" ? "pessoa" : "grupo";
-      await setSetting("anon_round", anon.number + 1);
+      const pairs = kind === "elogio" && Boolean(body.pairs);
+      const next = anon.number + 1;
+      if (pairs) {
+        // Sorteio puramente aleatório entre quem já entrou no app. Não usa escolhas do match.
+        const ids = (await q("select id from jc_participants where consented_at is not null")).map(r => r.id);
+        if (ids.length < 2) return fail("Precisa de pelo menos 2 pessoas que já entraram no app.");
+        for (let i = ids.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+        // Cada um elogia o próximo da roda sorteada: ninguém fica sem elogiar nem sem ser elogiado.
+        const names = Object.fromEntries((await q("select id,name from jc_participants where id = any($1)", [ids])).map(r => [r.id, r.name]));
+        for (let i = 0; i < ids.length; i++) {
+          const to = ids[(i + 1) % ids.length];
+          await q("insert into jc_pairs(anon_round,giver,receiver) values($1,$2,$3)", [next, ids[i], to]);
+          await q("insert into jc_notices(participant,text) values($1,$2)", [ids[i], `🌷 Rodada de elogio sorteado: o app sorteou você para elogiar ${names[to]}! Mande o seu elogio na aba Anônimas.`]);
+        }
+      }
+      await setSetting("anon_round", next);
       await setSetting("anon_kind", kind);
       await setSetting("anon_dest", dest);
-      await post(`${HEAD[kind].split(" ")[0]} Rodada de ${ROUND_NAME[kind]} aberta! Entre no app e mande a sua, sem o seu nome. ` +
+      await setSetting("anon_pairs", pairs ? "1" : "0");
+      if (pairs) await post(`🌷 Rodada de elogio sorteado aberta! O app sorteou, ao acaso, quem elogia quem. Cada um já pode ver no app a pessoa que tirou. ` +
+        (dest === "grupo" ? "Os elogios aprovados vão aparecer aqui no grupo. 👀" : "Cada elogio aprovado chega só para a pessoa, no app."));
+      else await post(`${HEAD[kind].split(" ")[0]} Rodada de ${ROUND_NAME[kind]} aberta! Entre no app e mande a sua, sem o seu nome. ` +
         (dest === "grupo" ? "As mensagens aprovadas vão aparecer aqui no grupo. 👀" : "Cada mensagem aprovada chega só para a pessoa, no app."));
       return ok();
     }
