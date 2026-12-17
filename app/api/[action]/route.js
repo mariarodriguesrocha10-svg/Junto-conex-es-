@@ -1,14 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import crypto from "node:crypto";
 import { DEFAULT_MISSIONS } from "../../../lib/missions";
 import { DEFAULT_QUESTIONS, LAST_QUESTION } from "../../../lib/questions";
 import { q, getSetting, setSetting, hasDatabase } from "../../../lib/db";
+import { notify, pushKeys, validSubscription } from "../../../lib/push";
+import { updateInfo } from "../../../lib/atualizar";
 import { hashPassword, checkPassword, setSession, readSession, clearSession, newCode } from "../../../lib/auth";
 
 export const dynamic = "force-dynamic";
 
 const ok = (data = {}) => NextResponse.json({ ok: true, ...data });
 const fail = (msg, status = 400) => NextResponse.json({ ok: false, error: msg }, { status });
+// O aviso no celular sai depois da resposta, para o app não ficar lento.
+const avisar = (ids, kind = "novidade") => after(() => notify(ids, kind, siteUrl()));
 const clean = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
 
 const SIGN = "\n\n📲 Enviado pelo app Juntô Conexões";
@@ -27,6 +31,7 @@ async function closeRound(number) {
       p.a, `💌 Deu match com ${nameOf(p.b)}! Vocês dois se escolheram nesta rodada. Entre na aba Match e diga se autoriza a conversa no privado.`,
       p.b, `💌 Deu match com ${nameOf(p.a)}! Vocês dois se escolheram nesta rodada. Entre na aba Match e diga se autoriza a conversa no privado.`]);
   }
+  avisar([...new Set(pairs.flatMap(p => [p.a, p.b]))]);
   await setSetting("round_open", "0");
   await setSetting("round_ends", "");
   await post(
@@ -166,7 +171,7 @@ export async function POST(req, { params }) {
     if (action === "admin_logout") { await clearSession("jc_a"); return ok(); }
 
     // ---------- participante ----------
-    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_optin", "day_optin", "day_accept", "day_decline", "day_ask", "match_pv", "available"];
+    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_optin", "day_optin", "day_accept", "day_decline", "day_ask", "match_pv", "available", "push_key", "push_on", "push_off"];
     if (participantActions.includes(action)) {
       const me = await participant();
       if (!me) return fail("Entre com seu código.", 401);
@@ -232,14 +237,25 @@ export async function POST(req, { params }) {
         await q(`update jc_matches set ${m.a === me.id ? "a_pv" : "b_pv"}=$1 where round=$2 and a=$3 and b=$4`, [on, m.round, Math.min(me.id, other), Math.max(me.id, other)]);
         const text = `✅ ${me.name} autorizou você a chamar no privado! A autorização vale só entre vocês dois.`;
         await q("delete from jc_notices where participant=$1 and text=$2", [other, text]);
-        if (on) await q("insert into jc_notices(participant,text) values($1,$2)", [other, text]);
+        if (on) { await q("insert into jc_notices(participant,text) values($1,$2)", [other, text]); avisar([other]); }
         return ok();
       }
+      if (action === "push_key") return ok({ key: (await pushKeys()).publicKey });
+      if (action === "push_on") {
+        const s = body.subscription;
+        if (!validSubscription(s)) return fail("Este navegador não recebe avisos.");
+        await q(`insert into jc_push(endpoint,participant,p256dh,auth) values($1,$2,$3,$4)
+                 on conflict(endpoint) do update set participant=excluded.participant, p256dh=excluded.p256dh, auth=excluded.auth`, [s.endpoint, me.id, s.keys.p256dh, s.keys.auth]);
+        if (body.test) avisar([me.id]);
+        return ok();
+      }
+      if (action === "push_off") { await q("delete from jc_push where endpoint=$1 and participant=$2", [String(body.endpoint || ""), me.id]); return ok(); }
       if (action === "available") {
         const n = matchRound(round);
         if (body.on) { await q("insert into jc_available(round,participant) values($1,$2) on conflict do nothing", [n, me.id]); return ok(); }
         // Ao sair, quem tinha escolhido esta pessoa é avisado para não perder a escolha.
         const lost = await q("delete from jc_choices where round=$1 and chosen=$2 returning chooser", [n, me.id]);
+        avisar(lost.map(l => l.chooser));
         for (const l of lost) {
           await q("insert into jc_available(round,participant) values($1,$2) on conflict do nothing", [n, l.chooser]);
           await q("insert into jc_notices(participant,text) values($1,$2)", [l.chooser, `💌 ${me.name} saiu desta rodada do match. Você pode escolher outra pessoa.`]);
@@ -315,6 +331,7 @@ export async function POST(req, { params }) {
         day.phase = action === "day_accept" ? "perguntas" : "recusado";
         if (action === "day_decline") day.declined = [...day.declined, me.id];
         await saveDay(day);
+        if (day.phase === "perguntas") avisar(null, "rodada");
         return ok();
       }
       if (action === "day_ask") {
@@ -418,9 +435,10 @@ export async function POST(req, { params }) {
       const dest = body.dest === "pessoa" ? "pessoa" : "grupo";
       const rows = await q(`update jc_questions q set status='aprovada', dest=$2, answer_mode=case when $2='grupo' then 'grupo' else null end
                             from jc_participants p where q.id=$1 and q.status='pendente' and p.id=q.recipient
-                            returning q.kind, q.text, p.name`, [parseInt(body.id, 10), dest]);
+                            returning q.kind, q.text, p.name, p.id as pid`, [parseInt(body.id, 10), dest]);
       if (!rows[0]) return fail("Mensagem não encontrada.");
       if (dest === "grupo") await post(`${HEAD[rows[0].kind] || HEAD.pergunta} para ${rows[0].name}: "${rows[0].text}"`);
+      else avisar([rows[0].pid]);
       return ok();
     }
     if (action === "anon_open") {
@@ -448,6 +466,7 @@ export async function POST(req, { params }) {
       await setSetting("anon_kind", kind);
       await setSetting("anon_dest", dest);
       await setSetting("anon_pairs", pairs ? "1" : "0");
+      avisar(null, "rodada");
       if (pairs) await post(`🌷 Rodada de elogio sorteado aberta! O app sorteou, ao acaso, quem elogia quem. Cada um já pode ver no app a pessoa que tirou. ` +
         (dest === "grupo" ? "Os elogios aprovados vão aparecer aqui no grupo. 👀" : "Cada elogio aprovado chega só para a pessoa, no app."));
       else await post(`${HEAD[kind].split(" ")[0]} Rodada de ${ROUND_NAME[kind]} aberta! Entre no app e mande a sua, sem o seu nome. ` +
@@ -482,6 +501,7 @@ export async function POST(req, { params }) {
       await setSetting("round", next);
       await setSetting("round_open", "1");
       await setSetting("round_ends", ends ? String(ends) : "");
+      avisar(null, "rodada");
       await post(`💌 Rodada ${next} do match secreto aberta${ends ? ` até as ${hora(ends)}` : ""}! Entre no app, toque em "Estou disponível" e escolha, em segredo, até 3 pessoas que você quer conhecer melhor. Só quem se escolher de volta fica sabendo.`);
       return ok();
     }
@@ -522,6 +542,7 @@ export async function POST(req, { params }) {
       await setSetting("mission_mode", "dupla");
       await setSetting("mission_phase", "jogo");
       await setSetting("mission_agents", teams.length);
+      avisar(teams.flat());
       await setSetting("mission_result", "");
       await post("😉 Quem topou as missões, dá uma olhadinha no app.");
       return ok({ teams: teams.length });
@@ -554,7 +575,9 @@ export async function POST(req, { params }) {
       const pool = all.filter(r => !day.declined.includes(r.id));
       if (!pool.length) return fail("Quem está na lista não pode hoje. Tente outro dia.");
       const min = Math.min(...pool.map(r => r.n)), first = pool.filter(r => r.n === min);
-      await saveDay({ ...day, turn: day.turn + 1, phase: "convite", who: first[crypto.randomInt(first.length)].id, cards: [], at: 0 });
+      const who = first[crypto.randomInt(first.length)].id;
+      await saveDay({ ...day, turn: day.turn + 1, phase: "convite", who, cards: [], at: 0 });
+      avisar([who]);
       return ok();
     }
     if (action === "day_noreply") {
@@ -603,6 +626,8 @@ export async function POST(req, { params }) {
       await saveDay({ ...day, ...DAY_EMPTY });
       return ok();
     }
+    if (action === "update_info") return ok(await updateInfo((await getSetting("update_ready")) === "1"));
+    if (action === "update_ready") { await setSetting("update_ready", body.on ? "1" : "0"); return ok(); }
     if (action === "day_bank") {
       const t = String(body.text || "").split("\n").map(x => clean(x, 200)).filter(Boolean).slice(0, 100);
       if (t.length < 6) return fail("Deixe pelo menos 6 perguntas na lista.");

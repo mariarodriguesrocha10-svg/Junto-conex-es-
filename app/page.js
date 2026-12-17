@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { api } from "../lib/client";
 import { PartExtras } from "./abre-o-jogo";
+import Avisos, { turnOff } from "./avisos";
 
 const colors = ["#c96f8a", "#5f8f7d", "#8a7fb8", "#d79a3e", "#6f93b8", "#a9806a", "#9c7fa8", "#5f9aa0"];
 function useToast() {
@@ -37,7 +38,7 @@ function Rules({ consent, onConsent }) {
     <li>No Abre o Jogo, só é sorteado quem entrou na lista, e a pessoa ainda pode dizer "hoje não". A moderadora aprova as perguntas sem ver quem mandou.</li>
     <li>O sistema guarda quem enviou cada mensagem para controlar o limite por rodada e para que a moderadora possa advertir, sem saber quem é, quem enviar algo ofensivo.</li>
     <li>Nenhuma rejeição é publicada. Se você responder a uma mensagem que chegou só para você, só quem mandou vê a resposta.</li>
-    <li>Guardamos apenas seu primeiro nome, suas escolhas e suas mensagens. Nada de telefone.</li>
+    <li>Guardamos apenas seu primeiro nome, suas escolhas e suas mensagens. Nada de telefone. Se você ligar os avisos, guardamos também o endereço de avisos do seu aparelho, e ele é apagado quando você desliga.</li>
     <li>O app e os dados ficam na conta da moderadora. Quem administra o banco de dados tem acesso técnico a ele e se compromete a não consultar escolhas e remetentes.</li>
   </ul>{consent && <button className="btn" onClick={onConsent}>Li e aceito</button>}</div>);
 }
@@ -107,6 +108,7 @@ export default function Home() {
       <span className="ab-ic">{o.ic}</span><span className="ab-tx"><small>{o.feito ? "✓ Você já participou" : <><i className="ponto" />{o.rotulo || (o.agora || (o.tab === "jogos" && dia.invited) ? "Responda agora" : "Aberta agora")}</>}</small><b>{o.titulo}</b><span>{o.texto}</span></span><span className="ab-go">›</span></button>)}</>
       : <div className="card"><h2>Agora</h2><p>Nenhuma rodada aberta no momento. A moderadora avisa no grupo quando abrir.</p></div>}
     {data.mission.phase === "jogo" && data.myMission && <div className="card"><div className="msg rose">🤝 Você tem uma missão em dupla com {data.myMission.mates.join(" e ")}! Veja na aba Missão.</div></div>}
+    <Avisos show={show} />
     {data.notices.length > 0 && <div className="card"><h2>Avisos</h2>{data.notices.map((n, i) => <div key={i} className="msg sage">{n.text}</div>)}</div>}
   </>);
 
@@ -187,13 +189,13 @@ export default function Home() {
       : (<><p className="note">Ninguém vê quem topou, nem a moderadora.</p><button className="btn" onClick={() => act("mission_optin", { on: true }, "Combinado! Você entra nos próximos sorteios")}>Topo participar</button></>)}
   </div>);
 
-  const regras = (<><Rules />
+  const regras = (<><Rules /><Avisos show={show} always />
     <div className="card"><h2>Sua conta</h2>
-      <div className="row"><button className="btn ghost" onClick={async () => { await api("logout"); location.reload(); }}>Sair deste celular</button>
+      <div className="row"><button className="btn ghost" onClick={async () => { await turnOff(); await api("logout"); location.reload(); }}>Sair deste celular</button>
         <button className="btn ghost" onClick={async () => { if (window.confirm && !window.confirm("Excluir seus dados? Isso apaga suas escolhas e perguntas.")) return; await api("delete_me"); location.reload(); }}>Excluir meus dados</button></div></div></>);
 
   const tabs = [["inicio", "🌻", "Início"], ["match", "💌", "Match"], ["perguntas", "🤫", "Anônimas"], ["missao", "🤝", "Missão"], ["jogos", "🔥", "Abre o Jogo"], ["regras", "🔒", "Regras"]];
-  return (<><div className="wrap">
+  return (<><link rel="manifest" href="/juntoapp.webmanifest" /><div className="wrap">
     <header><h1>Juntô <span>Conexões</span></h1><div className="who">{data.name}</div></header>
     {{ inicio, match, perguntas, missao, jogos: <PartExtras x={data.x} act={act} />, regras }[tab]}
   </div>

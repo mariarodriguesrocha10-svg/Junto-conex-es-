@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { api, copyText } from "../../lib/client";
 import { ModExtras } from "../abre-o-jogo";
+import Atualizacao from "./atualizacao";
 
 function Shell({ children, toast }) {
   return (<><div className="wrap"><header><h1>Juntô <span>Conexões</span></h1><div className="who">Moderadora</div></header>{children}</div>{toast && <div className="toast">{toast}</div>}</>);
@@ -98,6 +99,7 @@ export default function Moderar() {
 
     <div className="card"><h2>💌 Rodada do match</h2>
       <p className="passo">1. Chame as pessoas</p>
+      <p className="note">🔔 Quem ligou os avisos recebe um toque no celular quando você abre a rodada e, se der match, quando você encerra. Com horário marcado, o toque do match sai quando alguém entrar no app depois do fim.</p>
       <p>Só aparece no match quem tocar em <b>Estou disponível</b>. Assim ninguém perde a escolha com quem não está participando. Cada um pode escolher <b>até 3 pessoas</b> por rodada.</p>
       <div className="msg sage">{d.available.call}<div className="row" style={{ marginTop: 8 }}><button className="btn small" onClick={() => copy(d.available.call)}>Copiar</button></div></div>
       <p className="passo">2. Veja quem está disponível ({d.available.names.length})</p>
@@ -186,6 +188,8 @@ export default function Moderar() {
         {fresh?.id === p.id && <tr><td colSpan={4}><div className="msg sage"><b>Código novo de {p.name}.</b> O antigo não funciona mais. Copie e mande no WhatsApp:<div className="msg">{inviteCurto(p.name, fresh.code)}</div>
           <div className="row"><button className="btn small" onClick={() => copy(inviteCurto(p.name, fresh.code))}>Copiar mensagem de {p.name}</button><button className="btn small ghost" onClick={() => setFresh(null)}>Fechar</button></div></div></td></tr>}</Fragment>)}</tbody></table>
     </div>
+
+    <Atualizacao />
 
     <div className="card"><h2>Sua senha</h2>
       <div className="field"><input type="password" placeholder="Senha atual" value={chg.old} onChange={e => setChg({ ...chg, old: e.target.value })} /></div>
