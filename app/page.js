@@ -94,9 +94,9 @@ export default function Home() {
     semResposta.length > 0 && { tab: "match", ic: "🎉", cor: "verde", agora: true, titulo: `Deu match com ${semResposta.map(m => m.name).join(" e ")}!`, texto: "Toque para dizer se autoriza a conversa no privado.", feito: false },
     dia.invited && { tab: "jogos", ic: "🔥", cor: "verde", titulo: "Você é a pessoa da vez!", texto: "O app sorteou você. Toque para responder se aceita.", feito: false },
     data.round.open && { tab: "match", ic: "💌", cor: "verde", titulo: "Match secreto", texto: data.choice ? "Sua escolha está guardada. Dá para mudar até fechar." : `Escolha alguém em segredo${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}.`, feito: Boolean(data.choice), rotulo: data.available.me ? "Aberta agora" : "Aberta agora. Marque se está disponível" },
-    !data.round.open && !data.available.me && { tab: "match", ic: "💌", cor: "verde", rotulo: "Marque se está disponível", titulo: "Próxima rodada do match", texto: "", feito: false, calma: true },
     data.anon.open && { tab: "perguntas", ic: K[data.anon.kind].ic, cor: "verde", titulo: data.anon.pairs ? "Elogio sorteado" : `Rodada de ${K[data.anon.kind].round}`, texto: data.anon.pairs && data.partner ? `Você elogia ${data.partner.name}!` : "Mande a sua, sem o seu nome.", feito: data.inRound > 0 },
     dia.name && { tab: "jogos", ic: "🔥", cor: "verde", titulo: dia.mine ? "Hoje quem abre o jogo é você!" : `Abre o Jogo, ${dia.name}!`, texto: dia.mine ? "As perguntas vão chegar no grupo." : dia.phase === "perguntas" ? "Mande a sua pergunta, sem o seu nome." : "As respostas estão no grupo. Corre lá!", feito: !dia.mine && dia.phase === "perguntas" && dia.sent > 0 },
+    !data.round.open && !data.available.me && { tab: "match", ic: "💌", cor: "verde", rotulo: "Marque se está disponível", titulo: "Próxima rodada do match", texto: "", feito: false, calma: true },
   ].filter(Boolean);
   const pisca = t => abertas.some(o => o.tab === t && !o.feito && !o.calma) || (t === "perguntas" && pending.length > 0);
   const inicio = (<>
