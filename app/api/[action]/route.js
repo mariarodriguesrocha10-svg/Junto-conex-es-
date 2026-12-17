@@ -34,6 +34,11 @@ async function closeRound(number) {
   return pairs.length;
 }
 
+// Disponíveis para o match: quem marcou para a rodada aberta ou, se não houver, para a próxima.
+const matchRound = round => (round.open ? round.number : round.number + 1);
+const availableFor = n => q(`select id, name from jc_participants where id in
+  (select participant from jc_available where round=$1 union select chooser from jc_choices where round=$1 and chosen is not null) order by name`, [n]);
+
 async function roundInfo() {
   const n = parseInt((await getSetting("round")) || "0", 10);
   let open = ((await getSetting("round_open")) ?? "0") === "1";
@@ -160,7 +165,7 @@ export async function POST(req, { params }) {
     if (action === "admin_logout") { await clearSession("jc_a"); return ok(); }
 
     // ---------- participante ----------
-    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_optin", "day_optin", "day_accept", "day_decline", "day_ask", "match_pv"];
+    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_optin", "day_optin", "day_accept", "day_decline", "day_ask", "match_pv", "available"];
     if (participantActions.includes(action)) {
       const me = await participant();
       if (!me) return fail("Entre com seu código.", 401);
@@ -211,7 +216,9 @@ export async function POST(req, { params }) {
           sent: live ? (await q("select count(*)::int as n from jc_day_questions where turn=$1 and sender=$2", [day.turn, me.id]))[0].n : 0,
           optin: Boolean((await q("select 1 from jc_day_optin where participant=$1", [me.id]))[0]),
         } };
-        return ok({ x, anon, inRound, partner, mission: { ...mission, result: mission.phase === "revelado" ? mission.result : "" }, myMission, myGuesses,
+        const disp = await availableFor(matchRound(round));
+        const available = { me: disp.some(p => p.id === me.id), people: disp.filter(p => p.id !== me.id) };
+        return ok({ x, available, anon, inRound, partner, mission: { ...mission, result: mission.phase === "revelado" ? mission.result : "" }, myMission, myGuesses,
           name: me.name, consented: Boolean(me.consented_at), round, lastClosed,
           choice: choice[0] ? (choice[0].chosen ?? "ninguem") : null,
           matches: matches.map(m => m.name), pv, people, sent, received, notices,
@@ -227,6 +234,19 @@ export async function POST(req, { params }) {
         if (on) await q("insert into jc_notices(participant,text) values($1,$2)", [other, text]);
         return ok();
       }
+      if (action === "available") {
+        const n = matchRound(round);
+        if (body.on) { await q("insert into jc_available(round,participant) values($1,$2) on conflict do nothing", [n, me.id]); return ok(); }
+        // Ao sair, quem tinha escolhido esta pessoa é avisado para não perder a escolha.
+        const lost = await q("delete from jc_choices where round=$1 and chosen=$2 returning chooser", [n, me.id]);
+        for (const l of lost) {
+          await q("insert into jc_available(round,participant) values($1,$2) on conflict do nothing", [n, l.chooser]);
+          await q("insert into jc_notices(participant,text) values($1,$2)", [l.chooser, `💌 ${me.name} saiu desta rodada do match. Você pode escolher outra pessoa.`]);
+        }
+        await q("delete from jc_choices where round=$1 and chooser=$2", [n, me.id]);
+        await q("delete from jc_available where round=$1 and participant=$2", [n, me.id]);
+        return ok();
+      }
       if (action === "choose") {
         if (!round.open) return fail("A rodada está fechada. Aguarde a próxima.");
         let chosen = body.chosen === "ninguem" || body.chosen == null ? null : parseInt(body.chosen, 10);
@@ -234,6 +254,9 @@ export async function POST(req, { params }) {
         if (chosen !== null) {
           const ex = await q("select id from jc_participants where id=$1", [chosen]);
           if (!ex[0]) return fail("Pessoa não encontrada.");
+          const disp = (await availableFor(round.number)).map(p => p.id);
+          if (!disp.includes(me.id)) return fail("Primeiro toque em Estou disponível.");
+          if (!disp.includes(chosen)) return fail("Essa pessoa não está disponível nesta rodada. Escolha outra.");
         }
         await q(`insert into jc_choices(round,chooser,chosen) values($1,$2,$3)
                  on conflict(round,chooser) do update set chosen=excluded.chosen`, [round.number, me.id, chosen]);
@@ -359,7 +382,9 @@ export async function POST(req, { params }) {
         pending: dayQs.filter(r => r.status === "pendente").map(r => ({ id: r.id, text: r.text })),
         cards: day.cards.map((_, i) => dayCard(day, i)), bank: (await dayBank()).join("\n"),
       } };
-      return ok({ x, site: siteUrl(), round, anon: await anonInfo(), mission, missionOptins, missionList: missionList_, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
+      const prox = matchRound(round), url = siteUrl();
+      const available = { names: (await availableFor(prox)).map(p => p.name), call: `💌 ${round.open ? "O MATCH ESTÁ ABERTO" : "VEM AÍ A RODADA DO MATCH"}!\n\nPara participar, entre no app, abra a aba Match e toque em "Estou disponível".\n\n👀 Só quem marcar aparece na lista. Assim ninguém perde a escolha com quem não está participando.\n\nA sua escolha continua secreta: só fica sabendo quem se escolher de volta.${url ? `\n\n${url}` : ""}${SIGN}` };
+      return ok({ x, available, site: siteUrl(), round, anon: await anonInfo(), mission, missionOptins, missionList: missionList_, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
     }
     if (action === "add_people") {
       const names = String(body.names || "").split(/\n|,/).map(n => clean(n, 40)).filter(Boolean).slice(0, 100);
@@ -456,7 +481,7 @@ export async function POST(req, { params }) {
       await setSetting("round", next);
       await setSetting("round_open", "1");
       await setSetting("round_ends", ends ? String(ends) : "");
-      await post(`💌 Rodada ${next} do match secreto aberta${ends ? ` até as ${hora(ends)}` : ""}! Entre no app e faça sua escolha. Só quem se escolher de volta fica sabendo.`);
+      await post(`💌 Rodada ${next} do match secreto aberta${ends ? ` até as ${hora(ends)}` : ""}! Entre no app, toque em "Estou disponível" e faça sua escolha. Só quem se escolher de volta fica sabendo.`);
       return ok();
     }
     if (action === "missions_save") {

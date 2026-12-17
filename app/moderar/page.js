@@ -97,7 +97,14 @@ export default function Moderar() {
       </div>);
     })()}
 
-    <div className="card"><h2>Rodada do match</h2>
+    <div className="card"><h2>💌 Rodada do match</h2>
+      <p className="passo">1. Chame as pessoas</p>
+      <p>Só aparece no match quem tocar em <b>Estou disponível</b>. Assim ninguém perde a escolha com quem não está participando.</p>
+      <div className="msg sage">{d.available.call}<div className="row" style={{ marginTop: 8 }}><button className="btn small" onClick={() => copy(d.available.call)}>Copiar</button></div></div>
+      <p className="passo">2. Veja quem está disponível ({d.available.names.length})</p>
+      <p>{d.available.names.length ? d.available.names.join(", ") : "Ninguém marcou ainda."}</p>
+      <p className="passo">3. {d.round.open ? "Encerre quando quiser" : "Abra a rodada"}</p>
+      {!d.round.open && d.available.names.length < 4 && <p className="note">Ainda tem pouca gente. Vale esperar mais pessoas marcarem antes de abrir.</p>}
       {d.round.open ? (<>
         <p>Rodada {d.round.number} aberta{d.round.endsLabel ? ` até as ${d.round.endsLabel}. Ela fecha sozinha nesse horário e avisa os matches.` : ". Ela fica aberta até você encerrar."}</p>
         <button className="btn" onClick={() => window.confirm("Encerrar agora e avisar os matches?") && act("round_close", {}, "Rodada encerrada")}>Encerrar agora</button></>)
@@ -106,6 +113,7 @@ export default function Moderar() {
         <div className="row"><select value={hours} onChange={e => setHours(e.target.value)} style={{ width: "auto" }}>
           <option value="0">sem horário (eu encerro)</option><option value="1">por 1 hora</option><option value="2">por 2 horas</option><option value="3">por 3 horas</option><option value="6">por 6 horas</option></select>
         <button className="btn lav" onClick={() => act("round_open", { hours }, "Rodada aberta")}>Abrir rodada {d.round.number + 1}</button></div></>)}
+      <div className="msg" style={{ marginTop: 12 }}><b>E o privado?</b><br />Depois do match, cada pessoa diz no app se autoriza o outro a chamar. Vale só entre os dois. A regra do grupo continua a mesma para todo mundo.</div>
     </div>
 
     <div className="card"><h2>Rodada anônima</h2>
