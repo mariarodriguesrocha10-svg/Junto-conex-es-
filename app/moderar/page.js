@@ -72,8 +72,6 @@ export default function Moderar() {
       <div className="stat"><b>{d.stats.matches}</b><small>matches na rodada {d.stats.lastClosed || "-"}</small></div></div>
       <p className="note" style={{ marginTop: 10 }}>Você vê quantas escolhas e matches houve. Quem escolheu quem não aparece aqui.</p></div>
 
-    {d.participants.length > 0 && <ModExtras x={d.x} act={act} copy={copy} />}
-
     <div className="card" style={d.participants.length === 0 ? { borderColor: "var(--rose)", background: "var(--rose-soft)" } : {}}><h2>{d.participants.length === 0 ? "Primeiro passo: cadastre os participantes" : "Cadastrar participantes"}</h2>
       <p>Escreva o primeiro nome de cada pessoa, um por linha. O app cria um código pessoal para cada uma e já prepara a mensagem para você mandar no privado.</p>
       <textarea value={names} onChange={e => setNames(e.target.value)} placeholder={"Ana\nBruno\nCarla"} />
@@ -145,6 +143,8 @@ export default function Moderar() {
           <button className="btn small ghost" style={{ marginTop: 6 }} onClick={() => act("missions_save", { text: mList }, "Lista salva")}>Salvar</button></div>}
       </details>
     </div>
+
+    {d.participants.length > 0 && <ModExtras x={d.x} act={act} copy={copy} />}
 
     <div className="card"><h2>Mensagens anônimas para aprovar ({d.pending.length})</h2>
       {d.pending.length === 0 && <p>Nada esperando. 🌿</p>}
