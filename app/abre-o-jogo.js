@@ -31,6 +31,7 @@ export function ModExtras({ x, act, copy }) {
   return (<div className="card"><h2>🔥 Abre o Jogo!</h2>
     {!d.phase && <><p><b>{d.count}</b> {d.count === 1 ? "pessoa está" : "pessoas estão"} na lista para participar.</p>
       <ol className="steps"><li><b>O app sorteia.</b> Ninguém escolhe, nem você.</li><li><b>Você avisa</b> a pessoa no WhatsApp, e <b>ela responde no app</b> se aceita.</li><li><b>O grupo manda perguntas</b> sem o nome, e você aprova.</li><li><b>Você cola</b> uma pergunta por vez, e a pessoa responde no grupo.</li></ol>
+      <div className="msg sage"><b>E se ninguém mandar pergunta?</b><br />Fique tranquila: o app escolhe as perguntas e completa as 6. Assim não fica um vazio no grupo, e a pessoa da vez não passa vergonha.</div>
       <button className="btn lav" disabled={!d.count} onClick={() => act("day_draw", {}, "Sorteio feito")}>🎲 Sortear a pessoa</button></>}
     {d.phase === "convite" && <><p className="passo">Passo 2 de 4: esperar a resposta</p><div className="vez espera"><small>O app sorteou</small><b>{d.name}</b><span>⏳ Ainda não respondeu</span></div>
       <p>O app não apita no celular. Mande este aviso no WhatsApp de {d.name}:</p>
@@ -43,7 +44,7 @@ export function ModExtras({ x, act, copy }) {
       <p><b>Perguntas que chegaram</b> (você não vê quem mandou)</p>
       {d.pending.length === 0 && <p className="note">Nenhuma esperando aprovação.</p>}
       {d.pending.map(p => <div key={p.id} className="msg">“{p.text}”<div className="row" style={{ marginTop: 8 }}><button className="btn small alt" onClick={() => act("day_ok", { id: p.id, ok: true }, "Pergunta aprovada")}>Aprovar</button><button className="btn small ghost" onClick={() => act("day_ok", { id: p.id, ok: false }, "Recusada")}>Recusar</button></div></div>)}
-      <p className="note">Aprovadas: {d.okCount}. São sempre 6 perguntas: até 5 do grupo e uma final. Se faltar, o app completa, e ninguém fica sabendo quantas chegaram.</p>
+      <div className="msg sage"><b>Aprovadas: {d.okCount} de 5</b><br />{d.okCount === 0 ? "Se não chegar nenhuma, pode começar do mesmo jeito: o app escolhe todas." : d.okCount < 5 ? `Pode começar quando quiser: o app escolhe ${5 - d.okCount === 1 ? "a que falta" : `as ${5 - d.okCount} que faltam`}.` : "Já tem todas as do grupo."} A última pergunta é sempre do app. São 6 no total, e ninguém fica sabendo quantas chegaram.</div>
       <button className="btn" onClick={() => act("day_start", {}, "Vamos lá!")}>Começar as perguntas</button></>}
     {d.phase === "respostas" && <><p className="passo">Passo 4 de 4: fazer as perguntas</p><p>Copie, cole no grupo e espere <b>{d.name}</b> responder. Só depois passe para a próxima.</p>
       <div className="msg sage">{cur}<div className="row" style={{ marginTop: 8 }}><button className="btn small" onClick={() => copy(cur)}>Copiar</button>
