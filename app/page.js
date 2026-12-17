@@ -91,12 +91,14 @@ export default function Home() {
   const dia = data.x.day;
   const semResposta = data.pv.filter(m => m.mine === null);
   const abertas = [
+    // Primeiro o que é só da pessoa; por último, o que é do grupo.
     semResposta.length > 0 && { tab: "match", ic: "🎉", cor: "verde", agora: true, titulo: `Deu match com ${semResposta.map(m => m.name).join(" e ")}!`, texto: "Toque para dizer se autoriza a conversa no privado.", feito: false },
     dia.invited && { tab: "jogos", ic: "🔥", cor: "verde", titulo: "Você é a pessoa da vez!", texto: "O app sorteou você. Toque para responder se aceita.", feito: false },
+    pending.length > 0 && { tab: "perguntas", ic: "💬", cor: "rosa", rotulo: "Para você", titulo: pending.length === 1 ? "Chegou uma mensagem anônima" : `Chegaram ${pending.length} mensagens anônimas`, texto: "", feito: false },
     data.round.open && { tab: "match", ic: "💌", cor: "verde", titulo: "Match secreto", texto: data.choice ? "Sua escolha está guardada. Dá para mudar até fechar." : `Escolha alguém em segredo${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}.`, feito: Boolean(data.choice), rotulo: data.available.me ? "Aberta agora" : "Aberta agora. Marque se está disponível" },
+    !data.round.open && !data.available.me && { tab: "match", ic: "💌", cor: "verde", rotulo: "Marque se está disponível", titulo: "Próxima rodada do match", texto: "", feito: false, calma: true },
     data.anon.open && { tab: "perguntas", ic: K[data.anon.kind].ic, cor: "verde", titulo: data.anon.pairs ? "Elogio sorteado" : `Rodada de ${K[data.anon.kind].round}`, texto: data.anon.pairs && data.partner ? `Você elogia ${data.partner.name}!` : "Mande a sua, sem o seu nome.", feito: data.inRound > 0 },
     dia.name && { tab: "jogos", ic: "🔥", cor: "verde", titulo: dia.mine ? "Hoje quem abre o jogo é você!" : `Abre o Jogo, ${dia.name}!`, texto: dia.mine ? "As perguntas vão chegar no grupo." : dia.phase === "perguntas" ? "Mande a sua pergunta, sem o seu nome." : "As respostas estão no grupo. Corre lá!", feito: !dia.mine && dia.phase === "perguntas" && dia.sent > 0 },
-    !data.round.open && !data.available.me && { tab: "match", ic: "💌", cor: "verde", rotulo: "Marque se está disponível", titulo: "Próxima rodada do match", texto: "", feito: false, calma: true },
   ].filter(Boolean);
   const pisca = t => abertas.some(o => o.tab === t && !o.feito && !o.calma) || (t === "perguntas" && pending.length > 0);
   const inicio = (<>
@@ -104,7 +106,6 @@ export default function Home() {
     {abertas.length > 0 ? <>{abertas.map(o => <button key={o.titulo} className={`aberta ${o.cor} ${o.feito ? "feito" : ""}`} onClick={() => { setTab(o.tab); window.scrollTo(0, 0); }}>
       <span className="ab-ic">{o.ic}</span><span className="ab-tx"><small>{o.feito ? "✓ Você já participou" : <><i className="ponto" />{o.rotulo || (o.agora || (o.tab === "jogos" && dia.invited) ? "Responda agora" : "Aberta agora")}</>}</small><b>{o.titulo}</b><span>{o.texto}</span></span><span className="ab-go">›</span></button>)}</>
       : <div className="card"><h2>Agora</h2><p>Nenhuma rodada aberta no momento. A moderadora avisa no grupo quando abrir.</p></div>}
-    {pending.length > 0 && <button className="aberta rosa" onClick={() => { setTab("perguntas"); window.scrollTo(0, 0); }}><span className="ab-ic">💬</span><span className="ab-tx"><small><i className="ponto" />Para você</small><b>{pending.length === 1 ? "Chegou uma mensagem anônima" : `Chegaram ${pending.length} mensagens anônimas`}</b><span>Toque para ler.</span></span><span className="ab-go">›</span></button>}
     {data.mission.phase === "jogo" && data.myMission && <div className="card"><div className="msg rose">🤝 Você tem uma missão em dupla com {data.myMission.mates.join(" e ")}! Veja na aba Missão.</div></div>}
     {data.notices.length > 0 && <div className="card"><h2>Avisos</h2>{data.notices.map((n, i) => <div key={i} className="msg sage">{n.text}</div>)}</div>}
   </>);
