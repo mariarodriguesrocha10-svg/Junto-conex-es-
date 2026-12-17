@@ -61,3 +61,4 @@ nav .ic{position:relative}.no-menu{position:absolute;top:-3px;right:-8px;backgro
 .vez.espera{background:var(--sun-soft);border-color:#d9a640}.vez.espera small{color:#7a5418}.vez.nao{background:#f5f2f5;border-color:#b9adb8}.vez.nao small{color:var(--muted)}
 .convite{--c:22,132,74;background:#e5f4ea;border:2px solid #16844a;border-radius:16px;padding:16px;margin:12px 0;animation:pulsa 1.6s ease-in-out infinite}.convite b{display:block;font-size:20px}.convite span{display:block;margin:6px 0 12px}.convite small{display:block;margin-top:10px;color:var(--muted);font-size:13.5px}
 .btn.aceito{background:#16844a}
+table,tbody{display:block}tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line);padding:10px 0}td{border:0!important;padding:0!important}td:first-child{flex:1 1 100%}td:last-child{margin-left:auto}td[colspan]{margin:0}
