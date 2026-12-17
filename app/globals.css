@@ -66,3 +66,4 @@ table,tbody{display:block}tr{display:flex;flex-wrap:wrap;align-items:center;gap:
 .ab-ic{font-size:19px}.ab-tx{display:flex;flex-wrap:wrap;align-items:center;gap:1px 10px}.ab-tx b{font-size:15px;margin:0;flex:1 1 100%}.ab-tx span{display:none}.ab-tx small{order:2;font-size:12px;gap:5px;color:rgb(var(--c))}.ab-go{font-size:20px;color:rgb(var(--c))}.aberta .ponto{width:8px;height:8px;background:rgb(var(--c))}
 .aberta.feito{border-width:1px}
 .person .tique{margin-left:auto;color:var(--rose);font-weight:800}
+.destaque{background:var(--rose-soft);border-radius:14px;padding:14px 16px;margin:12px 0;text-align:center}.destaque b{display:block;font-size:19px;color:var(--rose)}.destaque span{display:block;margin-top:4px;font-size:14.5px}

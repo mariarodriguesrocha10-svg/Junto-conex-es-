@@ -384,7 +384,7 @@ export async function POST(req, { params }) {
         cards: day.cards.map((_, i) => dayCard(day, i)), bank: (await dayBank()).join("\n"),
       } };
       const prox = matchRound(round), url = siteUrl();
-      const available = { names: (await availableFor(prox)).map(p => p.name), call: `💌 ${round.open ? "O MATCH ESTÁ ABERTO" : "VEM AÍ A RODADA DO MATCH"}!\n\nPara participar, entre no app, abra a aba Match e toque em "Estou disponível".\n\n👀 Só quem marcar aparece na lista. Assim ninguém perde a escolha com quem não está participando.\n\nVocê pode escolher até 3 pessoas, e tudo continua secreto: só fica sabendo quem se escolher de volta.${url ? `\n\n${url}` : ""}${SIGN}` };
+      const available = { names: (await availableFor(prox)).map(p => p.name), call: `💌 ${round.open ? "O MATCH ESTÁ ABERTO" : "VEM AÍ A RODADA DO MATCH"}!\n\nPara participar, entre no app, abra a aba Match e toque em "Estou disponível".\n\n👀 Só quem marcar aparece na lista. Assim ninguém perde a escolha com quem não está participando.\n\nEscolha até 3 pessoas que você quer conhecer melhor. Tudo continua secreto: só fica sabendo quem se escolher de volta.${url ? `\n\n${url}` : ""}${SIGN}` };
       return ok({ x, available, site: siteUrl(), round, anon: await anonInfo(), mission, missionOptins, missionList: missionList_, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
     }
     if (action === "add_people") {
@@ -482,7 +482,7 @@ export async function POST(req, { params }) {
       await setSetting("round", next);
       await setSetting("round_open", "1");
       await setSetting("round_ends", ends ? String(ends) : "");
-      await post(`💌 Rodada ${next} do match secreto aberta${ends ? ` até as ${hora(ends)}` : ""}! Entre no app, toque em "Estou disponível" e escolha até 3 pessoas em segredo. Só quem se escolher de volta fica sabendo.`);
+      await post(`💌 Rodada ${next} do match secreto aberta${ends ? ` até as ${hora(ends)}` : ""}! Entre no app, toque em "Estou disponível" e escolha, em segredo, até 3 pessoas que você quer conhecer melhor. Só quem se escolher de volta fica sabendo.`);
       return ok();
     }
     if (action === "missions_save") {
