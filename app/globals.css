@@ -69,3 +69,4 @@ table,tbody{display:block}tr{display:flex;flex-wrap:wrap;align-items:center;gap:
 .destaque{background:var(--rose-soft);border-radius:14px;padding:14px 16px;margin:12px 0;text-align:center}.destaque b{display:block;font-size:19px;color:var(--rose)}.destaque span{display:block;margin-top:4px;font-size:14.5px}
 
 .passo-av{font-size:18px;line-height:1.5;margin:8px 0;color:var(--ink)}.passo-av svg{vertical-align:-5px;color:#2477d4}
+.aviso-ex{display:flex;gap:10px;align-items:center;background:#f1edf2;border-radius:14px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.35}.aviso-ex img{border-radius:8px;flex:none}
