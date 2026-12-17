@@ -21,5 +21,5 @@ export default function Atualizacao() {
       <Fora href={u.atualizar}>Autorizar no GitHub</Fora>
       <p className="note">Se não quiser agora, é só deixar como está. Os cadastros continuam iguais.</p></>
     : <p>✅ Você está com a versão mais nova. Quando tiver outra, ela aparece aqui, e só entra se você autorizar.</p>}
-    {u.ready && <button className="btn small ghost" style={{ marginTop: 8 }} onClick={() => mark(false)}>Ver como ligar de novo</button>}</div>);
+    {u.ready && !u.fixo && <button className="btn small ghost" style={{ marginTop: 8 }} onClick={() => mark(false)}>Ver como ligar de novo</button>}</div>);
 }
