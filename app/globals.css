@@ -1,4 +1,4 @@
-:root{--bg:#f7f3ef;--card:#fff;--ink:#3a3340;--muted:#7a7080;--line:#e8e0e6;--rose:#c96f8a;--rose-soft:#f6e3ea;--sage:#5f8f7d;--sage-soft:#e3efe9;--lav:#8a7fb8;--lav-soft:#ece9f6;--sun-soft:#fbf0dd}
+:root{color-scheme:light;--bg:#f7f3ef;--card:#fff;--ink:#3a3340;--muted:#7a7080;--line:#e8e0e6;--rose:#c96f8a;--rose-soft:#f6e3ea;--sage:#5f8f7d;--sage-soft:#e3efe9;--lav:#8a7fb8;--lav-soft:#ece9f6;--sun-soft:#fbf0dd}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45}
 .wrap{max-width:480px;margin:0 auto;min-height:100vh;padding:0 14px 96px}
@@ -39,3 +39,25 @@ nav button .ic{font-size:19px;line-height:1}nav button.on{color:var(--rose);font
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:8px 4px;border-top:1px solid var(--line);vertical-align:middle}
 code{background:var(--sun-soft);padding:2px 6px;border-radius:6px;font-size:13.5px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.big{display:block;width:100%;font-size:17px;min-height:54px;margin:10px 0}
+.steps{padding-left:22px;margin:8px 0}.steps li{margin:8px 0;font-size:15.5px}
+table{display:block;overflow-x:auto}nav button{padding-left:1px;padding-right:1px;white-space:nowrap;font-size:11.5px;flex:1 1 auto}
+
+.aberta{display:flex;width:100%;gap:12px;align-items:center;text-align:left;border:0;border-radius:18px;padding:15px 16px;margin:12px 0;color:#fff;cursor:pointer;min-height:84px;--c:201,79,122;background:rgb(var(--c));animation:pulsa 1.6s ease-in-out infinite}
+.aberta.verde{--c:22,132,74}
+.ab-ic{font-size:32px;line-height:1}.ab-tx{flex:1;display:block}.ab-tx b{display:block;font-size:18.5px;line-height:1.25;margin:2px 0}.ab-tx span{font-size:15px;display:block}.ab-tx small{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px}.ab-go{font-size:30px;line-height:1}
+.ponto{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ffe27a;animation:pisca 1s ease-in-out infinite}
+.aberta.feito{animation:none;background:#fff;color:var(--ink);border:1.5px solid rgb(var(--c))}.aberta.feito small{color:var(--sage)}
+nav .ic{position:relative}.no-menu{position:absolute;top:-3px;right:-8px;background:#d9362b;border:1.5px solid #fff;width:11px;height:11px}
+@keyframes pulsa{0%,100%{box-shadow:0 0 0 0 rgba(var(--c),.55)}50%{box-shadow:0 0 0 9px rgba(var(--c),0)}}
+@keyframes pisca{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.aberta,.ponto{animation:none!important}}
+
+.no-menu.verde{background:#17a35a}
+.como summary{cursor:pointer;font-weight:600;color:var(--rose);font-size:15px;padding:6px 0}.card p.passo{color:#16844a;font-weight:700;font-size:15px}
+.card .steps{color:var(--ink)}
+.vez{background:#e5f4ea;border:1.5px solid #16844a;border-radius:16px;padding:12px 16px;margin:12px 0;text-align:center}
+.vez small{display:block;font-size:13.5px;color:#16693e;font-weight:600}.vez b{display:block;font-size:21px;line-height:1.25}.vez span{display:block;font-size:14px;color:var(--muted)}
+.vez.espera{background:var(--sun-soft);border-color:#d9a640}.vez.espera small{color:#7a5418}.vez.nao{background:#f5f2f5;border-color:#b9adb8}.vez.nao small{color:var(--muted)}
+.convite{--c:22,132,74;background:#e5f4ea;border:2px solid #16844a;border-radius:16px;padding:16px;margin:12px 0;animation:pulsa 1.6s ease-in-out infinite}.convite b{display:block;font-size:20px}.convite span{display:block;margin:6px 0 12px}.convite small{display:block;margin-top:10px;color:var(--muted);font-size:13.5px}
+.btn.aceito{background:#16844a}

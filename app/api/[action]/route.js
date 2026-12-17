@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { DEFAULT_MISSIONS } from "../../../lib/missions";
+import { DEFAULT_QUESTIONS, LAST_QUESTION } from "../../../lib/questions";
 import { q, getSetting, setSetting, hasDatabase } from "../../../lib/db";
 import { hashPassword, checkPassword, setSession, readSession, clearSession, newCode } from "../../../lib/auth";
 
@@ -77,6 +78,31 @@ async function missionInfo() {
   };
 }
 
+// ---------- Abre o Jogo ----------
+const DAY_EMPTY = { phase: null, who: null, declined: [], cards: [], at: 0 };
+async function dayInfo() {
+  let s = {};
+  try { s = JSON.parse((await getSetting("day_state")) || "{}"); } catch {}
+  const day = { turn: 0, ...DAY_EMPTY, ...s, name: null };
+  if (day.who) {
+    const p = (await q("select name from jc_participants where id=$1", [day.who]))[0];
+    if (p) day.name = p.name;
+    else { Object.assign(day, DAY_EMPTY); await saveDay(day); } // a pessoa saiu do app
+  }
+  return day;
+}
+async function saveDay({ turn, phase, who, declined, cards, at }) {
+  await setSetting("day_state", JSON.stringify({ turn, phase, who, declined, cards, at }));
+}
+async function dayBank() {
+  const list = ((await getSetting("day_bank")) || "").split("\n").map(x => x.trim()).filter(Boolean);
+  return list.length ? list : DEFAULT_QUESTIONS;
+}
+const siteUrl = () => (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+const dayCard = (d, i) => `🔥 Abre o Jogo, ${d.name}!\n\nPergunta ${i + 1} de ${d.cards.length}: ${d.cards[i]}`;
+const dayCall = n => `🔥 ABRE O JOGO, ${n.toUpperCase()}!\n\nEm um grupo grande como o nosso, muita gente ainda não se conhece. Hoje é a sua oportunidade de conhecer melhor ${n}.\n\n👀 É alguém do seu interesse? Aproveita! Ficou só na curiosidade? Pergunta também.\n\nManda a sua pelo app, na aba Abre o Jogo. O seu nome não aparece. O app também manda algumas, e depois as respostas vêm aqui. 👏${SIGN}`;
+const dayInvite = n => `Oi, ${n}! 🔥 O app sorteou você para o Abre o Jogo! O grupo manda umas perguntas leves, e você responde lá no grupo. Se não quiser responder alguma, é só dizer "passo".\n\nEntra no app, na aba Abre o Jogo, e toca em "Aceito!" ou "Hoje não".${siteUrl() ? `\n${siteUrl()}` : ""}`;
+
 async function participant() {
   const v = await readSession("jc_p");
   if (!v) return null;
@@ -134,7 +160,7 @@ export async function POST(req, { params }) {
     if (action === "admin_logout") { await clearSession("jc_a"); return ok(); }
 
     // ---------- participante ----------
-    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_optin"];
+    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_optin", "day_optin", "day_accept", "day_decline", "day_ask"];
     if (participantActions.includes(action)) {
       const me = await participant();
       if (!me) return fail("Entre com seu código.", 401);
@@ -171,7 +197,15 @@ export async function POST(req, { params }) {
           }
         }
         mission.optin = Boolean((await q("select 1 from jc_mission_optin where participant=$1", [me.id]))[0]);
-        return ok({ anon, inRound, partner, mission: { ...mission, result: mission.phase === "revelado" ? mission.result : "" }, myMission, myGuesses,
+        const day = await dayInfo();
+        const live = ["perguntas", "respostas"].includes(day.phase);
+        const x = { day: {
+          phase: live ? day.phase : null, name: live ? day.name : null,
+          invited: day.phase === "convite" && day.who === me.id, mine: live && day.who === me.id,
+          sent: live ? (await q("select count(*)::int as n from jc_day_questions where turn=$1 and sender=$2", [day.turn, me.id]))[0].n : 0,
+          optin: Boolean((await q("select 1 from jc_day_optin where participant=$1", [me.id]))[0]),
+        } };
+        return ok({ x, anon, inRound, partner, mission: { ...mission, result: mission.phase === "revelado" ? mission.result : "" }, myMission, myGuesses,
           name: me.name, consented: Boolean(me.consented_at), round, lastClosed,
           choice: choice[0] ? (choice[0].chosen ?? "ninguem") : null,
           matches: matches.map(m => m.name), people, sent, received, notices,
@@ -229,6 +263,31 @@ export async function POST(req, { params }) {
         else await q("delete from jc_mission_optin where participant=$1", [me.id]);
         return ok();
       }
+      if (action === "day_optin") {
+        if (body.on) await q("insert into jc_day_optin(participant) values($1) on conflict do nothing", [me.id]);
+        else await q("delete from jc_day_optin where participant=$1", [me.id]);
+        return ok();
+      }
+      if (action === "day_accept" || action === "day_decline") {
+        // Só a própria pessoa sorteada responde ao convite.
+        const day = await dayInfo();
+        if (day.phase !== "convite" || day.who !== me.id) return fail("Esse convite não está mais aberto.");
+        day.phase = action === "day_accept" ? "perguntas" : "recusado";
+        if (action === "day_decline") day.declined = [...day.declined, me.id];
+        await saveDay(day);
+        return ok();
+      }
+      if (action === "day_ask") {
+        const day = await dayInfo();
+        if (day.phase !== "perguntas") return fail("As perguntas de hoje já fecharam.");
+        if (day.who === me.id) return fail("Hoje as perguntas são para você.");
+        const text = clean(body.text, 200);
+        if (text.length < 5) return fail("Escreva a pergunta.");
+        const n = (await q("select count(*)::int as n from jc_day_questions where turn=$1 and sender=$2", [day.turn, me.id]))[0].n;
+        if (n >= 2) return fail("Você já mandou 2 perguntas hoje.");
+        await q("insert into jc_day_questions(turn,sender,text) values($1,$2,$3)", [day.turn, me.id, text]);
+        return ok();
+      }
       if (action === "mail") {
         const text = clean(body.text, 600);
         if (text.length < 3) return fail("Escreva a mensagem.");
@@ -274,7 +333,17 @@ export async function POST(req, { params }) {
       const mission = await missionInfo();
       const missionOptins = (await q("select count(*)::int as n from jc_mission_optin"))[0].n;
       const missionList_ = (await missionList("dupla")).join("\n");
-      return ok({ round, anon: await anonInfo(), mission, missionOptins, missionList: missionList_, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
+      const day = await dayInfo();
+      const dayQs = await q("select id,text,status from jc_day_questions where turn=$1 and status in ('pendente','aprovada') order by md5(id::text)", [day.turn]);
+      const x = { day: {
+        phase: day.phase, name: day.name, at: day.at,
+        count: (await q("select count(*)::int as n from jc_day_optin o join jc_participants p on p.id=o.participant where p.consented_at is not null"))[0].n,
+        invite: day.name ? dayInvite(day.name) : "", call: day.name ? dayCall(day.name) : "",
+        okCount: dayQs.filter(r => r.status === "aprovada").length,
+        pending: dayQs.filter(r => r.status === "pendente").map(r => ({ id: r.id, text: r.text })),
+        cards: day.cards.map((_, i) => dayCard(day, i)), bank: (await dayBank()).join("\n"),
+      } };
+      return ok({ x, site: siteUrl(), round, anon: await anonInfo(), mission, missionOptins, missionList: missionList_, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
     }
     if (action === "add_people") {
       const names = String(body.names || "").split(/\n|,/).map(n => clean(n, 40)).filter(Boolean).slice(0, 100);
@@ -431,6 +500,71 @@ export async function POST(req, { params }) {
       await setSetting("mission_result", text);
       await setSetting("mission_phase", "revelado");
       await post(text);
+      return ok();
+    }
+    if (action === "day_draw") {
+      const day = await dayInfo();
+      if (day.phase && day.phase !== "recusado") return fail("Já tem uma pessoa da vez.");
+      // Sorteio ao acaso entre quem entrou na lista, começando por quem foi menos vezes.
+      const all = await q(`select o.participant as id, (select count(*) from jc_day_went w where w.participant=o.participant)::int as n
+                           from jc_day_optin o join jc_participants p on p.id=o.participant where p.consented_at is not null`);
+      if (!all.length) return fail("Ninguém entrou na lista ainda.");
+      const pool = all.filter(r => !day.declined.includes(r.id));
+      if (!pool.length) return fail("Quem está na lista não pode hoje. Tente outro dia.");
+      const min = Math.min(...pool.map(r => r.n)), first = pool.filter(r => r.n === min);
+      await saveDay({ ...day, turn: day.turn + 1, phase: "convite", who: first[crypto.randomInt(first.length)].id, cards: [], at: 0 });
+      return ok();
+    }
+    if (action === "day_noreply") {
+      const day = await dayInfo();
+      if (day.phase !== "convite") return fail("Essa pessoa já respondeu.");
+      await saveDay({ ...day, phase: "recusado", declined: [...day.declined, day.who] });
+      return ok();
+    }
+    if (action === "day_ok") {
+      const day = await dayInfo();
+      if (day.phase !== "perguntas") return fail("As perguntas de hoje já começaram.");
+      if (body.ok) {
+        const n = (await q("select count(*)::int as n from jc_day_questions where turn=$1 and status='aprovada'", [day.turn]))[0].n;
+        if (n >= 5) return fail("Já tem 5 aprovadas. Recuse ou comece as perguntas.");
+      }
+      await q("update jc_day_questions set status=$1 where id=$2 and turn=$3 and status='pendente'", [body.ok ? "aprovada" : "recusada", parseInt(body.id, 10), day.turn]);
+      return ok();
+    }
+    if (action === "day_start") {
+      const day = await dayInfo();
+      if (day.phase !== "perguntas") return fail("Espere a pessoa aceitar.");
+      const own = (await q("select text from jc_day_questions where turn=$1 and status='aprovada' order by id limit 5", [day.turn])).map(r => r.text);
+      const extra = shuffle((await dayBank()).filter(t => !own.includes(t) && t !== LAST_QUESTION)).slice(0, 5 - own.length);
+      await saveDay({ ...day, phase: "respostas", at: 0, cards: [...shuffle([...own, ...extra]), LAST_QUESTION] });
+      return ok();
+    }
+    if (action === "day_next") {
+      const day = await dayInfo();
+      if (day.phase !== "respostas" || day.at >= day.cards.length - 1) return fail("Essa já é a última pergunta.");
+      await saveDay({ ...day, at: day.at + 1 });
+      return ok();
+    }
+    if (action === "day_swap") {
+      const day = await dayInfo();
+      if (day.phase !== "respostas") return fail("As perguntas ainda não começaram.");
+      const left = shuffle((await dayBank()).filter(t => !day.cards.includes(t)));
+      if (!left.length) return fail("Não há outra pergunta na lista.");
+      day.cards[day.at] = left[0];
+      await saveDay(day);
+      return ok();
+    }
+    if (action === "day_end") {
+      const day = await dayInfo();
+      if (day.phase === "respostas" && !body.cancel) await q("insert into jc_day_went(turn,participant) values($1,$2) on conflict do nothing", [day.turn, day.who]);
+      await q("delete from jc_day_questions"); // ao encerrar, não fica guardado quem perguntou o quê
+      await saveDay({ ...day, ...DAY_EMPTY });
+      return ok();
+    }
+    if (action === "day_bank") {
+      const t = String(body.text || "").split("\n").map(x => clean(x, 200)).filter(Boolean).slice(0, 100);
+      if (t.length < 6) return fail("Deixe pelo menos 6 perguntas na lista.");
+      await setSetting("day_bank", t.join("\n"));
       return ok();
     }
     if (action === "change_password") {

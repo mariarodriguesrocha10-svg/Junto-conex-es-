@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import { api } from "../lib/client";
+import { PartExtras } from "./abre-o-jogo";
 
 const colors = ["#c96f8a", "#5f8f7d", "#8a7fb8", "#d79a3e", "#6f93b8", "#a9806a", "#9c7fa8", "#5f9aa0"];
 function useToast() {
@@ -31,6 +32,7 @@ function Rules({ consent, onConsent }) {
     <li>Mensagens anônimas (perguntas, elogios e cantadas) acontecem em rodadas que a moderadora abre. Toda mensagem passa por ela antes, e é ela quem decide se vai para o grupo ou só para a pessoa. Seu nome não aparece para quem recebe nem na tela da moderadora.</li>
     <li>Na rodada de elogio sorteado, o app sorteia ao acaso quem elogia quem. O sorteio não usa as escolhas do match.</li>
     <li>Nas missões em dupla, ninguém vê quem topou participar, nem a moderadora. O app sorteia as duplas ao acaso.</li>
+    <li>No Abre o Jogo, só é sorteado quem entrou na lista, e a pessoa ainda pode dizer "hoje não". A moderadora aprova as perguntas sem ver quem mandou.</li>
     <li>O sistema guarda quem enviou cada mensagem para controlar o limite por rodada e para que a moderadora possa advertir, sem saber quem é, quem enviar algo ofensivo.</li>
     <li>Nenhuma rejeição é publicada. Se você responder a uma mensagem que chegou só para você, só quem mandou vê a resposta.</li>
     <li>Guardamos apenas seu primeiro nome, suas escolhas e suas mensagens. Nada de telefone.</li>
@@ -48,16 +50,21 @@ export default function Home() {
   const [answers, setAnswers] = useState({});
   const [guess, setGuess] = useState([]); const [pairA, setPairA] = useState(""); const [pairB, setPairB] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async keep => {
     const s = await api("status");
     if (!s.ok) { setState({ error: s.error }); return; }
     setState(s);
     if (s.me) {
       const d = await api("me");
-      if (d.ok) { setData(d); setChoice(d.choice); }
+      if (d.ok) { setData(d); if (keep !== true) setChoice(d.choice); }
     }
   }, [qTo]);
-  useEffect(() => { load(); }, []); // eslint-disable-line
+  useEffect(() => {
+    load();
+    // Ao voltar do WhatsApp para o app, mostra o que mudou.
+    const back = () => { if (document.visibilityState === "visible") load(true); };
+    document.addEventListener("visibilitychange", back); return () => document.removeEventListener("visibilitychange", back);
+  }, []); // eslint-disable-line
 
   if (!state) return <div className="wrap"><div className="hero"><p>Carregando…</p></div></div>;
   if (state.error) return <div className="wrap"><div className="hero"><h1>Juntô <span>Conexões</span></h1><p>{state.error}</p><p className="note">Se você é a moderadora, siga o guia de instalação para conectar o banco de dados.</p></div></div>;
@@ -79,12 +86,20 @@ export default function Home() {
   const pending = data.received.filter(q => !q.answer_mode);
   const av = (name, i) => <div className="av" style={{ background: colors[i % colors.length] }}>{name[0]}</div>;
 
+  const dia = data.x.day;
+  const abertas = [
+    dia.invited && { tab: "jogos", ic: "🔥", cor: "verde", titulo: "Você é a pessoa da vez!", texto: "O app sorteou você. Toque para responder se aceita.", feito: false },
+    data.round.open && { tab: "match", ic: "💌", cor: "verde", titulo: "Match secreto", texto: data.choice ? "Sua escolha está guardada. Dá para mudar até fechar." : `Escolha alguém em segredo${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}.`, feito: Boolean(data.choice) },
+    data.anon.open && { tab: "perguntas", ic: K[data.anon.kind].ic, cor: "verde", titulo: data.anon.pairs ? "Elogio sorteado" : `Rodada de ${K[data.anon.kind].round}`, texto: data.anon.pairs && data.partner ? `Você elogia ${data.partner.name}!` : "Mande a sua, sem o seu nome.", feito: data.inRound > 0 },
+    dia.name && { tab: "jogos", ic: "🔥", cor: "verde", titulo: dia.mine ? "Hoje quem abre o jogo é você!" : `Abre o Jogo, ${dia.name}!`, texto: dia.mine ? "As perguntas vão chegar no grupo." : dia.phase === "perguntas" ? "Mande a sua pergunta, sem o seu nome." : "As respostas estão no grupo. Corre lá!", feito: !dia.mine && dia.phase === "perguntas" && dia.sent > 0 },
+  ].filter(Boolean);
+  const pisca = t => abertas.some(o => o.tab === t && !o.feito) || (t === "perguntas" && pending.length > 0);
   const inicio = (<>
     <div className="card"><h2>Oi, {data.name} 🌻</h2><p>Aqui você conhece as pessoas do grupo sem exposição. Nada que você escolhe aparece para os outros sem o seu aceite.</p></div>
-    <div className="card"><h2>Agora</h2>
-      <div className="msg rose">💌 {data.round.open ? `Rodada ${data.round.number} do match aberta${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}: ${data.choice ? "sua escolha está guardada." : "você ainda não escolheu."}` : "Nenhuma rodada do match aberta agora. A moderadora avisa no grupo quando abrir."}</div>
-      <div className="msg">🤫 {data.anon.open ? (data.anon.pairs ? (data.partner ? `Rodada de elogio sorteado: você elogia ${data.partner.name}! Mande na aba Anônimas.` : "Rodada de elogio sorteado aberta.") : `Rodada de ${K[data.anon.kind].round} aberta! Mande a sua na aba Anônimas.`) : "Nenhuma rodada anônima aberta agora."}{pending.length > 0 ? ` Você tem ${pending.length} mensagem(ns) esperando por você.` : ""}</div>
-    </div>
+    {abertas.length > 0 ? <>{abertas.map(o => <button key={o.tab} className={`aberta ${o.cor} ${o.feito ? "feito" : ""}`} onClick={() => { setTab(o.tab); window.scrollTo(0, 0); }}>
+      <span className="ab-ic">{o.ic}</span><span className="ab-tx"><small>{o.feito ? "✓ Você já participou" : <><i className="ponto" />{o.tab === "jogos" && dia.invited ? "Responda agora" : "Aberta agora"}</>}</small><b>{o.titulo}</b><span>{o.texto}</span></span><span className="ab-go">›</span></button>)}</>
+      : <div className="card"><h2>Agora</h2><p>Nenhuma rodada aberta no momento. A moderadora avisa no grupo quando abrir.</p></div>}
+    {pending.length > 0 && <button className="aberta rosa" onClick={() => { setTab("perguntas"); window.scrollTo(0, 0); }}><span className="ab-ic">💬</span><span className="ab-tx"><small><i className="ponto" />Para você</small><b>{pending.length === 1 ? "Chegou uma mensagem anônima" : `Chegaram ${pending.length} mensagens anônimas`}</b><span>Toque para ler.</span></span><span className="ab-go">›</span></button>}
     {data.mission.phase === "jogo" && data.myMission && <div className="card"><div className="msg rose">🤝 Você tem uma missão em dupla com {data.myMission.mates.join(" e ")}! Veja na aba Missão.</div></div>}
     {data.notices.length > 0 && <div className="card"><h2>Avisos</h2>{data.notices.map((n, i) => <div key={i} className="msg sage">{n.text}</div>)}</div>}
   </>);
@@ -150,11 +165,11 @@ export default function Home() {
       <div className="row"><button className="btn ghost" onClick={async () => { await api("logout"); location.reload(); }}>Sair deste celular</button>
         <button className="btn ghost" onClick={async () => { if (window.confirm && !window.confirm("Excluir seus dados? Isso apaga suas escolhas e perguntas.")) return; await api("delete_me"); location.reload(); }}>Excluir meus dados</button></div></div></>);
 
-  const tabs = [["inicio", "🌻", "Início"], ["match", "💌", "Match"], ["perguntas", "🤫", "Anônimas"], ["missao", "🤝", "Missão"], ["regras", "🔒", "Regras"]];
+  const tabs = [["inicio", "🌻", "Início"], ["match", "💌", "Match"], ["perguntas", "🤫", "Anônimas"], ["missao", "🤝", "Missão"], ["jogos", "🔥", "Abre o Jogo"], ["regras", "🔒", "Regras"]];
   return (<><div className="wrap">
     <header><h1>Juntô <span>Conexões</span></h1><div className="who">{data.name}</div></header>
-    {{ inicio, match, perguntas, missao, regras }[tab]}
+    {{ inicio, match, perguntas, missao, jogos: <PartExtras x={data.x} act={act} />, regras }[tab]}
   </div>
-    <nav><div className="in">{tabs.map(([k, ic, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); window.scrollTo(0, 0); }}><span className="ic">{ic}</span>{l}</button>)}</div></nav>
+    <nav><div className="in">{tabs.map(([k, ic, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => { setTab(k); window.scrollTo(0, 0); }}><span className="ic">{ic}{pisca(k) && <i className={`ponto no-menu ${abertas.some(o => o.tab === k && !o.feito) ? "verde" : ""}`} />}</span>{l}</button>)}</div></nav>
     {toast && <div className="toast">{toast}</div>}</>);
 }

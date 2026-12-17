@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api, copyText } from "../../lib/client";
+import { ModExtras } from "../abre-o-jogo";
 
 function Shell({ children, toast }) {
   return (<><div className="wrap"><header><h1>Juntô <span>Conexões</span></h1><div className="who">Moderadora</div></header>{children}</div>{toast && <div className="toast">{toast}</div>}</>);
@@ -12,6 +13,7 @@ export default function Moderar() {
   const [pw, setPw] = useState(""); const [pw2, setPw2] = useState(""); const [err, setErr] = useState("");
   const [names, setNames] = useState(""); const [created, setCreated] = useState([]);
   const [toast, setToast] = useState("");
+  const [fresh, setFresh] = useState(null);
   const [showCodes, setShowCodes] = useState(false);
   const [chg, setChg] = useState({ old: "", password: "" });
   const [hours, setHours] = useState("0");
@@ -23,7 +25,11 @@ export default function Moderar() {
     const s = await api("status"); setStatus(s);
     if (s.ok && s.admin) { const r = await api("admin_data"); if (r.ok) setD(r); }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    const back = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", back); return () => document.removeEventListener("visibilitychange", back);
+  }, []);
   async function act(action, body, msg) {
     const r = await api(action, body);
     if (r.ok) { if (msg) show(msg); await load(); return r; }
@@ -55,7 +61,8 @@ export default function Moderar() {
     </form></Shell>;
 
   if (!d) return <Shell toast={toast}><p className="note">Carregando…</p></Shell>;
-  const site = typeof window !== "undefined" ? window.location.origin : "";
+  const site = d.site || window.location.origin; // sempre o endereço principal do app
+  const copy = t => copyText(t).then(() => show("Copiado"), () => show("Não deu para copiar. Segure o dedo no texto e copie."));
   const invite = (n, c) => `Oi, ${n}! 🌻 Seu acesso ao Juntô Conexões (match secreto e perguntas anônimas do grupo):\n${site}\nSeu código pessoal: ${c}\nNão passe para ninguém, ele é só seu.`;
 
   return (<Shell toast={toast}>
@@ -65,12 +72,14 @@ export default function Moderar() {
       <div className="stat"><b>{d.stats.matches}</b><small>matches na rodada {d.stats.lastClosed || "-"}</small></div></div>
       <p className="note" style={{ marginTop: 10 }}>Você vê quantas escolhas e matches houve. Quem escolheu quem não aparece aqui.</p></div>
 
+    {d.participants.length > 0 && <ModExtras x={d.x} act={act} copy={copy} />}
+
     <div className="card" style={d.participants.length === 0 ? { borderColor: "var(--rose)", background: "var(--rose-soft)" } : {}}><h2>{d.participants.length === 0 ? "Primeiro passo: cadastre os participantes" : "Cadastrar participantes"}</h2>
       <p>Escreva o primeiro nome de cada pessoa, um por linha. O app cria um código pessoal para cada uma e já prepara a mensagem para você mandar no privado.</p>
       <textarea value={names} onChange={e => setNames(e.target.value)} placeholder={"Ana\nBruno\nCarla"} />
       <div className="row" style={{ marginTop: 8 }}><button className="btn" onClick={async () => { const r = await act("add_people", { names }, "Participantes cadastrados"); if (r) { setCreated(r.created); setNames(""); } }}>Cadastrar</button></div>
       {created.length > 0 && <div style={{ marginTop: 10 }}><p><b>Mensagens prontas para mandar no privado:</b></p>
-        {created.map(c => <div key={c.code} className="msg">{invite(c.name, c.code)}<div className="row" style={{ marginTop: 6 }}><button className="btn small ghost" onClick={() => copyText(invite(c.name, c.code)).then(() => show("Copiado"))}>Copiar</button></div></div>)}</div>}
+        {created.map(c => <div key={c.code} className="msg">{invite(c.name, c.code)}<div className="row" style={{ marginTop: 6 }}><button className="btn small ghost" onClick={() => copy(invite(c.name, c.code))}>Copiar</button></div></div>)}</div>}
     </div>
 
     {d.participants.length > 0 && (() => {
@@ -147,7 +156,7 @@ export default function Moderar() {
     <div className="card"><h2>Pronto para colar no grupo ({d.posts.length})</h2>
       {d.posts.length === 0 && <p>Mensagens aprovadas para o grupo e avisos de rodada aparecem aqui.</p>}
       {d.posts.map(p => <div key={p.id} className="msg sage">{p.text}<div className="row" style={{ marginTop: 8 }}>
-        <button className="btn small ghost" onClick={() => copyText(p.text).then(() => show("Copiado"))}>Copiar</button>
+        <button className="btn small ghost" onClick={() => copy(p.text)}>Copiar</button>
         <button className="btn small ghost" onClick={() => act("post_done", { id: p.id })}>Já colei</button></div></div>)}
     </div>
 
@@ -160,11 +169,13 @@ export default function Moderar() {
     <div className="card"><h2>Lista de participantes ({d.participants.length})</h2>
       <p className="note">Marque se cada pessoa é mulher ou homem: o sorteio das missões em dupla forma primeiro duplas de homem e mulher.</p>
       <div className="row" style={{ margin: "12px 0 4px" }}><button className="btn small ghost" onClick={() => setShowCodes(!showCodes)}>{showCodes ? "Esconder códigos" : "Mostrar códigos"}</button></div>
-      <table><tbody>{d.participants.map(p => <tr key={p.id}><td><b>{p.name}</b>{!p.consented && <div className="note">ainda não entrou</div>}</td>
+      <table><tbody>{d.participants.map(p => <Fragment key={p.id}><tr><td><b>{p.name}</b>{!p.consented && <div className="note">ainda não entrou</div>}</td>
         <td style={{ whiteSpace: "nowrap" }}>{[["f", "Mulher"], ["m", "Homem"]].map(([g, l]) => <button key={g} className={`btn small ${p.gender === g ? "" : "ghost"}`} style={{ marginRight: 4 }} onClick={() => act("set_gender", { id: p.id, gender: p.gender === g ? "" : g }, "Anotado")}>{l}</button>)}</td>
         <td>{showCodes ? <code>{p.code}</code> : "••••••"}</td>
-        <td style={{ textAlign: "right" }}><button className="btn small ghost" onClick={async () => { const r = await act("new_code", { id: p.id }, "Novo código gerado"); if (r) copyText(invite(p.name, r.code)); }}>Novo código</button>{" "}
-          <button className="btn small ghost" onClick={() => window.confirm(`Remover ${p.name} e apagar os dados dessa pessoa?`) && act("remove_person", { id: p.id }, "Removida")}>Remover</button></td></tr>)}</tbody></table>
+        <td style={{ textAlign: "right" }}><button className="btn small ghost" onClick={async () => { const r = await act("new_code", { id: p.id }, "Novo código gerado"); if (r) setFresh({ id: p.id, code: r.code }); }}>Novo código</button>{" "}
+          <button className="btn small ghost" onClick={() => window.confirm(`Remover ${p.name} e apagar os dados dessa pessoa?`) && act("remove_person", { id: p.id }, "Removida")}>Remover</button></td></tr>
+        {fresh?.id === p.id && <tr><td colSpan={4}><div className="msg sage"><b>Código novo de {p.name}.</b> O antigo não funciona mais. Copie e mande no WhatsApp:<div className="msg">{invite(p.name, fresh.code)}</div>
+          <div className="row"><button className="btn small" onClick={() => copy(invite(p.name, fresh.code))}>Copiar mensagem de {p.name}</button><button className="btn small ghost" onClick={() => setFresh(null)}>Fechar</button></div></div></td></tr>}</Fragment>)}</tbody></table>
     </div>
 
     <div className="card"><h2>Sua senha</h2>
