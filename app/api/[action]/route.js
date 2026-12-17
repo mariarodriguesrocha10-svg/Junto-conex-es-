@@ -34,6 +34,7 @@ async function closeRound(number) {
   return pairs.length;
 }
 
+const MAX_CHOICES = 3;
 // Disponíveis para o match: quem marcou para a rodada aberta ou, se não houver, para a próxima.
 const matchRound = round => (round.open ? round.number : round.number + 1);
 const availableFor = n => q(`select id, name from jc_participants where id in
@@ -176,7 +177,7 @@ export async function POST(req, { params }) {
 
       if (action === "me") {
         const people = await q("select id,name from jc_participants where id<>$1 order by name", [me.id]);
-        const choice = await q("select chosen from jc_choices where round=$1 and chooser=$2", [round.number, me.id]);
+        const choices = round.open ? await q("select chosen from jc_choices where round=$1 and chooser=$2 and chosen is not null order by chosen", [round.number, me.id]) : [];
         const lastClosed = round.open ? round.number - 1 : round.number;
         const matches = await q(
           `select p.name from jc_matches m join jc_participants p on p.id = case when m.a=$1 then m.b else m.a end
@@ -220,7 +221,7 @@ export async function POST(req, { params }) {
         const available = { me: disp.some(p => p.id === me.id), people: disp.filter(p => p.id !== me.id) };
         return ok({ x, available, anon, inRound, partner, mission: { ...mission, result: mission.phase === "revelado" ? mission.result : "" }, myMission, myGuesses,
           name: me.name, consented: Boolean(me.consented_at), round, lastClosed,
-          choice: choice[0] ? (choice[0].chosen ?? "ninguem") : null,
+          choices: choices.map(c => c.chosen), maxChoices: MAX_CHOICES,
           matches: matches.map(m => m.name), pv, people, sent, received, notices,
         });
       }
@@ -249,17 +250,17 @@ export async function POST(req, { params }) {
       }
       if (action === "choose") {
         if (!round.open) return fail("A rodada está fechada. Aguarde a próxima.");
-        let chosen = body.chosen === "ninguem" || body.chosen == null ? null : parseInt(body.chosen, 10);
-        if (chosen === me.id) return fail("Escolha outra pessoa.");
-        if (chosen !== null) {
-          const ex = await q("select id from jc_participants where id=$1", [chosen]);
-          if (!ex[0]) return fail("Pessoa não encontrada.");
+        const ids = [...new Set((Array.isArray(body.chosen) ? body.chosen : [body.chosen]).map(x => parseInt(x, 10)).filter(Number.isInteger))];
+        if (ids.length > MAX_CHOICES) return fail(`Você pode escolher até ${MAX_CHOICES} pessoas por rodada.`);
+        if (ids.includes(me.id)) return fail("Escolha outra pessoa.");
+        if (ids.length) {
           const disp = (await availableFor(round.number)).map(p => p.id);
           if (!disp.includes(me.id)) return fail("Primeiro toque em Estou disponível.");
-          if (!disp.includes(chosen)) return fail("Essa pessoa não está disponível nesta rodada. Escolha outra.");
+          if (!ids.every(id => disp.includes(id))) return fail("Alguém que você marcou não está mais disponível. Confira a lista e confirme de novo.");
         }
-        await q(`insert into jc_choices(round,chooser,chosen) values($1,$2,$3)
-                 on conflict(round,chooser) do update set chosen=excluded.chosen`, [round.number, me.id, chosen]);
+        // Troca a lista inteira de uma vez: sai quem foi desmarcado, entra quem foi marcado.
+        await q(`with fora as (delete from jc_choices where round=$1 and chooser=$2 and (chosen is null or chosen <> all($3::int[])))
+                 insert into jc_choices(round,chooser,chosen) select $1,$2,x from unnest($3::int[]) as x on conflict do nothing`, [round.number, me.id, ids]);
         return ok();
       }
       if (action === "ask") {
@@ -346,7 +347,7 @@ export async function POST(req, { params }) {
 
     if (action === "admin_data") {
       const participants = await q("select id,name,code,gender,(consented_at is not null) as consented from jc_participants order by name");
-      const choices = await q("select count(*)::int as n from jc_choices where round=$1", [round.number]);
+      const choices = await q("select count(distinct chooser)::int as n from jc_choices where round=$1", [round.number]);
       const lastClosed = round.open ? round.number - 1 : round.number;
       const matches = await q("select count(*)::int as n from jc_matches where round=$1", [lastClosed]);
       const pending = await q(`select q.id,q.text,q.kind,q.dest,p.name as recipient from jc_questions q join jc_participants p on p.id=q.recipient
@@ -359,7 +360,7 @@ export async function POST(req, { params }) {
       const everSet = new Set(ever.map(r => r.chooser));
       const entered = participants.filter(p => p.consented);
       const lastRound = round.open ? round.number : round.number;
-      const inLast = lastRound > 0 ? (await q("select count(*)::int as n from jc_choices where round=$1", [lastRound]))[0].n : 0;
+      const inLast = lastRound > 0 ? (await q("select count(distinct chooser)::int as n from jc_choices where round=$1", [lastRound]))[0].n : 0;
       const participation = {
         total: participants.length,
         entered: entered.length,
@@ -383,7 +384,7 @@ export async function POST(req, { params }) {
         cards: day.cards.map((_, i) => dayCard(day, i)), bank: (await dayBank()).join("\n"),
       } };
       const prox = matchRound(round), url = siteUrl();
-      const available = { names: (await availableFor(prox)).map(p => p.name), call: `💌 ${round.open ? "O MATCH ESTÁ ABERTO" : "VEM AÍ A RODADA DO MATCH"}!\n\nPara participar, entre no app, abra a aba Match e toque em "Estou disponível".\n\n👀 Só quem marcar aparece na lista. Assim ninguém perde a escolha com quem não está participando.\n\nA sua escolha continua secreta: só fica sabendo quem se escolher de volta.${url ? `\n\n${url}` : ""}${SIGN}` };
+      const available = { names: (await availableFor(prox)).map(p => p.name), call: `💌 ${round.open ? "O MATCH ESTÁ ABERTO" : "VEM AÍ A RODADA DO MATCH"}!\n\nPara participar, entre no app, abra a aba Match e toque em "Estou disponível".\n\n👀 Só quem marcar aparece na lista. Assim ninguém perde a escolha com quem não está participando.\n\nVocê pode escolher até 3 pessoas, e tudo continua secreto: só fica sabendo quem se escolher de volta.${url ? `\n\n${url}` : ""}${SIGN}` };
       return ok({ x, available, site: siteUrl(), round, anon: await anonInfo(), mission, missionOptins, missionList: missionList_, stats: { participants: participants.length, choices: choices[0].n, matches: matches[0].n, lastClosed }, participation, participants, pending, reports, mail, posts });
     }
     if (action === "add_people") {
@@ -481,7 +482,7 @@ export async function POST(req, { params }) {
       await setSetting("round", next);
       await setSetting("round_open", "1");
       await setSetting("round_ends", ends ? String(ends) : "");
-      await post(`💌 Rodada ${next} do match secreto aberta${ends ? ` até as ${hora(ends)}` : ""}! Entre no app, toque em "Estou disponível" e faça sua escolha. Só quem se escolher de volta fica sabendo.`);
+      await post(`💌 Rodada ${next} do match secreto aberta${ends ? ` até as ${hora(ends)}` : ""}! Entre no app, toque em "Estou disponível" e escolha até 3 pessoas em segredo. Só quem se escolher de volta fica sabendo.`);
       return ok();
     }
     if (action === "missions_save") {

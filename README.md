@@ -2,7 +2,7 @@
 
 App do grupo Juntô Par Perfeito com duas funções:
 
-- **Match secreto:** cada pessoa escolhe uma pessoa por rodada. O app só avisa quando a escolha é dos dois lados. Escolhas não correspondidas não aparecem para ninguém.
+- **Match secreto:** cada pessoa escolhe até 3 pessoas por rodada. O app só avisa quando a escolha é dos dois lados. Escolhas não correspondidas não aparecem para ninguém.
 - **Perguntas anônimas:** a pergunta passa pela moderadora antes de chegar. Quem recebe decide se responde, se a resposta vai para o grupo ou se denuncia.
 
 O app fica inteiro na conta da moderadora: o endereço, o banco de dados e a senha do painel. Quem escreveu o código não tem acesso a nada disso.

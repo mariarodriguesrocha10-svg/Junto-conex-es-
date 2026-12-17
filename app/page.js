@@ -28,7 +28,7 @@ function Login({ onDone }) {
 function Rules({ consent, onConsent }) {
   return (<div className="card"><h2>Regras e privacidade</h2><ul className="rules">
     <li>Participar é voluntário. Você pode excluir seus dados a qualquer momento, no fim desta página.</li>
-    <li>Match secreto: uma escolha por rodada. Escolhas que não foram correspondidas não aparecem para ninguém, nem para a moderadora.</li>
+    <li>Match secreto: até 3 escolhas por rodada. Escolhas que não foram correspondidas não aparecem para ninguém, nem para a moderadora.</li>
     <li>Mensagens anônimas (perguntas, elogios e cantadas) acontecem em rodadas que a moderadora abre. Toda mensagem passa por ela antes, e é ela quem decide se vai para o grupo ou só para a pessoa. Seu nome não aparece para quem recebe nem na tela da moderadora.</li>
     <li>No match, só aparece na lista quem tocou em "Estou disponível". Quem você escolhe continua em segredo.</li>
     <li>Deu match? Só chame no privado se a pessoa autorizar pelo app. A autorização vale só entre vocês dois, e dá para retirar quando quiser. A moderadora não vê quem deu match nem quem autorizou.</li>
@@ -47,7 +47,7 @@ export default function Home() {
   const [data, setData] = useState(null);
   const [tab, setTab] = useState("inicio");
   const [toast, show] = useToast();
-  const [choice, setChoice] = useState(null);
+  const [marked, setMarked] = useState([]);
   const [qTo, setQTo] = useState(""); const [qText, setQText] = useState(""); const [mailText, setMailText] = useState("");
   const [answers, setAnswers] = useState({});
   const [guess, setGuess] = useState([]); const [pairA, setPairA] = useState(""); const [pairB, setPairB] = useState("");
@@ -58,7 +58,7 @@ export default function Home() {
     setState(s);
     if (s.me) {
       const d = await api("me");
-      if (d.ok) { setData(d); if (keep !== true) setChoice(d.choice); }
+      if (d.ok) { setData(d); if (keep !== true) setMarked(d.choices); }
     }
   }, [qTo]);
   useEffect(() => {
@@ -95,7 +95,7 @@ export default function Home() {
     semResposta.length > 0 && { tab: "match", ic: "🎉", cor: "verde", agora: true, titulo: `Deu match com ${semResposta.map(m => m.name).join(" e ")}!`, texto: "Toque para dizer se autoriza a conversa no privado.", feito: false },
     dia.invited && { tab: "jogos", ic: "🔥", cor: "verde", titulo: "Você é a pessoa da vez!", texto: "O app sorteou você. Toque para responder se aceita.", feito: false },
     pending.length > 0 && { tab: "perguntas", ic: "💬", cor: "rosa", rotulo: "Para você", titulo: pending.length === 1 ? "Chegou uma mensagem anônima" : `Chegaram ${pending.length} mensagens anônimas`, texto: "", feito: false },
-    data.round.open && { tab: "match", ic: "💌", cor: "verde", titulo: "Match secreto", texto: data.choice ? "Sua escolha está guardada. Dá para mudar até fechar." : `Escolha alguém em segredo${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}.`, feito: Boolean(data.choice), rotulo: data.available.me ? "Aberta agora" : "Aberta agora. Marque se está disponível" },
+    data.round.open && { tab: "match", ic: "💌", cor: "verde", titulo: "Match secreto", texto: data.choices.length ? "Suas escolhas estão guardadas. Dá para mudar até fechar." : `Escolha até 3 pessoas em segredo${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}.`, feito: data.choices.length > 0, rotulo: data.available.me ? "Aberta agora" : "Aberta agora. Marque se está disponível" },
     !data.round.open && !data.available.me && { tab: "match", ic: "💌", cor: "verde", rotulo: "Marque se está disponível", titulo: "Próxima rodada do match", texto: "", feito: false, calma: true },
     data.anon.open && { tab: "perguntas", ic: K[data.anon.kind].ic, cor: "verde", titulo: data.anon.pairs ? "Elogio sorteado" : `Rodada de ${K[data.anon.kind].round}`, texto: data.anon.pairs && data.partner ? `Você elogia ${data.partner.name}!` : "Mande a sua, sem o seu nome.", feito: data.inRound > 0 },
     dia.name && { tab: "jogos", ic: "🔥", cor: "verde", titulo: dia.mine ? "Hoje quem abre o jogo é você!" : `Abre o Jogo, ${dia.name}!`, texto: dia.mine ? "As perguntas vão chegar no grupo." : dia.phase === "perguntas" ? "Mande a sua pergunta, sem o seu nome." : "As respostas estão no grupo. Corre lá!", feito: !dia.mine && dia.phase === "perguntas" && dia.sent > 0 },
@@ -109,6 +109,12 @@ export default function Home() {
     {data.mission.phase === "jogo" && data.myMission && <div className="card"><div className="msg rose">🤝 Você tem uma missão em dupla com {data.myMission.mates.join(" e ")}! Veja na aba Missão.</div></div>}
     {data.notices.length > 0 && <div className="card"><h2>Avisos</h2>{data.notices.map((n, i) => <div key={i} className="msg sage">{n.text}</div>)}</div>}
   </>);
+
+  const picks = marked.filter(id => data.available.people.some(p => p.id === id));
+  const changed = picks.length !== data.choices.length || picks.some(id => !data.choices.includes(id));
+  const saved = data.available.people.filter(p => data.choices.includes(p.id)).map(p => p.name);
+  const toggle = id => picks.includes(id) ? setMarked(picks.filter(x => x !== id))
+    : picks.length >= data.maxChoices ? show(`Você já marcou ${data.maxChoices}. Toque em uma para desmarcar.`) : setMarked([...picks, id]);
 
   const match = (<div className="card"><h2>Match secreto{data.round.open ? ` · rodada ${data.round.number}` : ""}</h2>
     {data.matches.length > 0 && <div className="msg sage">🎉 Na rodada {data.lastClosed} você deu match com <b>{data.matches.join(", ")}</b>!</div>}
@@ -127,13 +133,14 @@ export default function Home() {
       <p className="note" style={{ marginBottom: 0 }}>{data.available.people.length === 0 ? "Ninguém marcou ainda. Seja a primeira pessoa!" : data.available.people.length === 1 ? "1 pessoa já está disponível." : `${data.available.people.length} pessoas já estão disponíveis.`}</p></div>
     : (<>
       <div className="msg sage">✅ <b>Você está disponível</b> {data.round.open ? "nesta rodada." : "para a próxima rodada. A moderadora avisa no grupo quando abrir."}<div style={{ marginTop: 8 }}><button className="btn small ghost" onClick={() => act("available", { on: false }, "Tudo bem, você saiu da rodada")}>Sair da rodada</button></div></div>
-      {data.round.open && <p>{data.round.endsLabel && <b>Aberta até as {data.round.endsLabel}. </b>}Escolha <b>uma</b> pessoa que você gostaria de conhecer melhor. Se ela também escolher você, os dois recebem o aviso quando a rodada fechar. Se não, ninguém fica sabendo.</p>}
+      {data.round.open && <p>{data.round.endsLabel && <b>Aberta até as {data.round.endsLabel}. </b>}Marque <b>até {data.maxChoices} pessoas</b> que você gostaria de conhecer melhor e toque em Confirmar. Se alguém também escolher você, os dois recebem o aviso quando a rodada fechar. Se não, ninguém fica sabendo.</p>}
       <p><b>Quem está participando ({data.available.people.length})</b></p>
       {data.available.people.length === 0 && <p className="note">Por enquanto, só você. Volte daqui a pouco para ver quem entrou.</p>}
-      <div className="people">{data.available.people.map((p, i) => data.round.open ? <button key={p.id} className={`person ${String(choice) === String(p.id) ? "sel" : ""}`} onClick={() => setChoice(p.id)}>{av(p.name, i)}<b>{p.name}</b></button> : <div key={p.id} className="person">{av(p.name, i)}<b>{p.name}</b></div>)}</div>
-      {data.round.open && data.available.people.length > 0 && <><button className="btn" style={{ marginTop: 12 }} disabled={!choice || choice === "ninguem"} onClick={() => act("choose", { chosen: choice }, "Escolha guardada em segredo")}>Confirmar escolha</button>
-        {data.choice && data.choice !== "ninguem" && <p className="ok" style={{ marginTop: 10 }}>✓ Escolha guardada.</p>}
-        <p className="note">Pode entrar mais gente. Você pode mudar a escolha até a rodada fechar.</p></>}</>)}
+      <div className="people">{data.available.people.map((p, i) => data.round.open ? <button key={p.id} className={`person ${marked.includes(p.id) ? "sel" : ""}`} aria-pressed={marked.includes(p.id)} onClick={() => toggle(p.id)}>{av(p.name, i)}<b>{p.name}</b>{marked.includes(p.id) && <span className="tique">✓</span>}</button> : <div key={p.id} className="person">{av(p.name, i)}<b>{p.name}</b></div>)}</div>
+      {data.round.open && data.available.people.length > 0 && <><button className="btn" style={{ marginTop: 12 }} disabled={!changed} onClick={() => act("choose", { chosen: picks }, picks.length ? "Guardado em segredo" : "Você ficou sem escolhas")}>Confirmar{picks.length ? ` (${picks.length} de ${data.maxChoices})` : ""}</button>
+        {changed && (data.choices.length > 0 || picks.length > 0) && <p className="note" style={{ marginTop: 10 }}>Falta tocar em Confirmar para guardar.</p>}
+        {!changed && saved.length > 0 && <p className="ok" style={{ marginTop: 10 }}>✓ Guardado em segredo: {saved.join(", ")}.</p>}
+        <p className="note">Pode entrar mais gente. Você pode mudar as escolhas até a rodada fechar.</p></>}</>)}
   </div>);
 
   const tagOf = k => `${K[k || "pergunta"].ic} ${K[k || "pergunta"].label}`;

@@ -63,15 +63,15 @@ export default function Moderar() {
   if (!d) return <Shell toast={toast}><p className="note">Carregando…</p></Shell>;
   const site = d.site || window.location.origin; // sempre o endereço principal do app
   const copy = t => copyText(t).then(() => show("Copiado"), () => show("Não deu para copiar. Segure o dedo no texto e copie."));
-  const invite = (n, c) => `Oi, ${n}! 🌻 Este é o seu acesso ao *Juntô Conexões*, o aplicativo do nosso grupo para a gente se conhecer melhor, sem exposição.\n\n👉 Entre aqui: ${site}\n🔑 Seu código: *${c}*\nEle é só seu, não passe para ninguém.\n\n*O que tem lá dentro:*\n💌 *Match secreto:* você marca que está disponível e escolhe alguém em segredo. Só se a pessoa também escolher você, os dois ficam sabendo.\n🔐 *Conversa no privado:* depois do match, cada um diz no app se libera ou não o seu PV para o outro. Só chame se a pessoa liberar.\n🤫 *Mensagens anônimas:* pergunta, elogio ou cantada, sem o seu nome.\n🤝 *Missão em dupla:* o app sorteia uma dupla para uma missão leve no grupo.\n🔥 *Abre o Jogo!:* uma pessoa sorteada responde às perguntas do grupo, se ela aceitar.\n\nVocê só participa do que quiser. Eu aviso no grupo quando abrir cada rodada. 💛`;
+  const invite = (n, c) => `Oi, ${n}! 🌻 Este é o seu acesso ao *Juntô Conexões*, o aplicativo do nosso grupo para a gente se conhecer melhor, sem exposição.\n\n👉 Entre aqui: ${site}\n🔑 Seu código: *${c}*\nEle é só seu, não passe para ninguém.\n\n*O que tem lá dentro:*\n💌 *Match secreto:* você marca que está disponível e escolhe até 3 pessoas em segredo. Só se a pessoa também escolher você, os dois ficam sabendo.\n🔐 *Conversa no privado:* depois do match, cada um diz no app se libera ou não o seu PV para o outro. Só chame se a pessoa liberar.\n🤫 *Mensagens anônimas:* pergunta, elogio ou cantada, sem o seu nome.\n🤝 *Missão em dupla:* o app sorteia uma dupla para uma missão leve no grupo.\n🔥 *Abre o Jogo!:* uma pessoa sorteada responde às perguntas do grupo, se ela aceitar.\n\nVocê só participa do que quiser. Eu aviso no grupo quando abrir cada rodada. 💛`;
   const inviteCurto = (n, c) => `Oi, ${n}! 🌻 Seu acesso ao Juntô Conexões:\n${site}\nSeu código pessoal: ${c}\nNão passe para ninguém, ele é só seu.`;
 
   return (<Shell toast={toast}>
     <div className="card"><h2>Resumo</h2><div className="stats">
       <div className="stat"><b>{d.stats.participants}</b><small>participantes</small></div>
-      <div className="stat"><b>{d.stats.choices}</b><small>escolhas na rodada {d.round.number || "-"}</small></div>
+      <div className="stat"><b>{d.stats.choices}</b><small>pessoas já escolheram na rodada {d.round.number || "-"}</small></div>
       <div className="stat"><b>{d.stats.matches}</b><small>matches na rodada {d.stats.lastClosed || "-"}</small></div></div>
-      <p className="note" style={{ marginTop: 10 }}>Você vê quantas escolhas e matches houve. Quem escolheu quem não aparece aqui.</p></div>
+      <p className="note" style={{ marginTop: 10 }}>Você vê quantas pessoas escolheram e quantos matches houve. Quem escolheu quem não aparece aqui.</p></div>
 
     <div className="card" style={d.participants.length === 0 ? { borderColor: "var(--rose)", background: "var(--rose-soft)" } : {}}><h2>{d.participants.length === 0 ? "Primeiro passo: cadastre os participantes" : "Cadastrar participantes"}</h2>
       <p>Escreva o primeiro nome de cada pessoa, um por linha. O app cria um código pessoal para cada uma e já prepara a mensagem para você mandar no privado.</p>
@@ -98,7 +98,7 @@ export default function Moderar() {
 
     <div className="card"><h2>💌 Rodada do match</h2>
       <p className="passo">1. Chame as pessoas</p>
-      <p>Só aparece no match quem tocar em <b>Estou disponível</b>. Assim ninguém perde a escolha com quem não está participando.</p>
+      <p>Só aparece no match quem tocar em <b>Estou disponível</b>. Assim ninguém perde a escolha com quem não está participando. Cada um pode escolher <b>até 3 pessoas</b> por rodada.</p>
       <div className="msg sage">{d.available.call}<div className="row" style={{ marginTop: 8 }}><button className="btn small" onClick={() => copy(d.available.call)}>Copiar</button></div></div>
       <p className="passo">2. Veja quem está disponível ({d.available.names.length})</p>
       <p>{d.available.names.length ? d.available.names.join(", ") : "Ninguém marcou ainda."}</p>
