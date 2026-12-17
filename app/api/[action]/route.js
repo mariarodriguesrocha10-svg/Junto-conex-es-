@@ -24,8 +24,8 @@ async function closeRound(number) {
     const names = await q("select id,name from jc_participants where id in ($1,$2)", [p.a, p.b]);
     const nameOf = id => names.find(n => n.id === id)?.name || "alguém";
     await q("insert into jc_notices(participant,text) values($1,$2),($3,$4)", [
-      p.a, `💌 Deu match com ${nameOf(p.b)}! Vocês dois se escolheram nesta rodada. Que tal puxar conversa no privado?`,
-      p.b, `💌 Deu match com ${nameOf(p.a)}! Vocês dois se escolheram nesta rodada. Que tal puxar conversa no privado?`]);
+      p.a, `💌 Deu match com ${nameOf(p.b)}! Vocês dois se escolheram nesta rodada. Entre na aba Match e diga se autoriza a conversa no privado.`,
+      p.b, `💌 Deu match com ${nameOf(p.a)}! Vocês dois se escolheram nesta rodada. Entre na aba Match e diga se autoriza a conversa no privado.`]);
   }
   await setSetting("round_open", "0");
   await setSetting("round_ends", "");
@@ -160,7 +160,7 @@ export async function POST(req, { params }) {
     if (action === "admin_logout") { await clearSession("jc_a"); return ok(); }
 
     // ---------- participante ----------
-    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_optin", "day_optin", "day_accept", "day_decline", "day_ask"];
+    const participantActions = ["me", "consent", "choose", "ask", "answer", "report", "mail", "delete_me", "mission_optin", "day_optin", "day_accept", "day_decline", "day_ask", "match_pv"];
     if (participantActions.includes(action)) {
       const me = await participant();
       if (!me) return fail("Entre com seu código.", 401);
@@ -176,6 +176,12 @@ export async function POST(req, { params }) {
         const matches = await q(
           `select p.name from jc_matches m join jc_participants p on p.id = case when m.a=$1 then m.b else m.a end
            where m.round=$2 and (m.a=$1 or m.b=$1)`, [me.id, lastClosed]);
+        // Conversa no privado: cada um autoriza por si. Quem não foi autorizado só vê que ainda não há autorização.
+        const pv = (await q(
+          `select * from (select distinct on (p.id) p.id, p.name, m.round, case when m.a=$1 then m.a_pv else m.b_pv end as mine,
+                  coalesce(case when m.a=$1 then m.b_pv else m.a_pv end, false) as other
+           from jc_matches m join jc_participants p on p.id = case when m.a=$1 then m.b else m.a end
+           where m.a=$1 or m.b=$1 order by p.id, m.round desc) t order by round desc limit 10`, [me.id]));
         const sent = await q(
           `select q.text, q.kind, q.dest, p.name as recipient, q.status, q.answer_mode,
                   case when q.answer_mode in ('publica','privada') then q.answer end as answer
@@ -208,8 +214,18 @@ export async function POST(req, { params }) {
         return ok({ x, anon, inRound, partner, mission: { ...mission, result: mission.phase === "revelado" ? mission.result : "" }, myMission, myGuesses,
           name: me.name, consented: Boolean(me.consented_at), round, lastClosed,
           choice: choice[0] ? (choice[0].chosen ?? "ninguem") : null,
-          matches: matches.map(m => m.name), people, sent, received, notices,
+          matches: matches.map(m => m.name), pv, people, sent, received, notices,
         });
+      }
+      if (action === "match_pv") {
+        const other = parseInt(body.id, 10), on = Boolean(body.on);
+        const m = (await q("select round, a from jc_matches where (a=$1 and b=$2) or (a=$2 and b=$1) order by round desc limit 1", [me.id, other]))[0];
+        if (!m) return fail("Isso vale só para quem deu match com você.");
+        await q(`update jc_matches set ${m.a === me.id ? "a_pv" : "b_pv"}=$1 where round=$2 and a=$3 and b=$4`, [on, m.round, Math.min(me.id, other), Math.max(me.id, other)]);
+        const text = `✅ ${me.name} autorizou você a chamar no privado! A autorização vale só entre vocês dois.`;
+        await q("delete from jc_notices where participant=$1 and text=$2", [other, text]);
+        if (on) await q("insert into jc_notices(participant,text) values($1,$2)", [other, text]);
+        return ok();
       }
       if (action === "choose") {
         if (!round.open) return fail("A rodada está fechada. Aguarde a próxima.");

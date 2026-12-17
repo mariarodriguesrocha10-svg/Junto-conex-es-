@@ -30,6 +30,7 @@ function Rules({ consent, onConsent }) {
     <li>Participar é voluntário. Você pode excluir seus dados a qualquer momento, no fim desta página.</li>
     <li>Match secreto: uma escolha por rodada. Escolhas que não foram correspondidas não aparecem para ninguém, nem para a moderadora.</li>
     <li>Mensagens anônimas (perguntas, elogios e cantadas) acontecem em rodadas que a moderadora abre. Toda mensagem passa por ela antes, e é ela quem decide se vai para o grupo ou só para a pessoa. Seu nome não aparece para quem recebe nem na tela da moderadora.</li>
+    <li>Deu match? Só chame no privado se a pessoa autorizar pelo app. A autorização vale só entre vocês dois, e dá para retirar quando quiser. A moderadora não vê quem deu match nem quem autorizou.</li>
     <li>Na rodada de elogio sorteado, o app sorteia ao acaso quem elogia quem. O sorteio não usa as escolhas do match.</li>
     <li>Nas missões em dupla, ninguém vê quem topou participar, nem a moderadora. O app sorteia as duplas ao acaso.</li>
     <li>No Abre o Jogo, só é sorteado quem entrou na lista, e a pessoa ainda pode dizer "hoje não". A moderadora aprova as perguntas sem ver quem mandou.</li>
@@ -87,7 +88,9 @@ export default function Home() {
   const av = (name, i) => <div className="av" style={{ background: colors[i % colors.length] }}>{name[0]}</div>;
 
   const dia = data.x.day;
+  const semResposta = data.pv.filter(m => m.mine === null);
   const abertas = [
+    semResposta.length > 0 && { tab: "match", ic: "🎉", cor: "verde", agora: true, titulo: `Deu match com ${semResposta.map(m => m.name).join(" e ")}!`, texto: "Toque para dizer se autoriza a conversa no privado.", feito: false },
     dia.invited && { tab: "jogos", ic: "🔥", cor: "verde", titulo: "Você é a pessoa da vez!", texto: "O app sorteou você. Toque para responder se aceita.", feito: false },
     data.round.open && { tab: "match", ic: "💌", cor: "verde", titulo: "Match secreto", texto: data.choice ? "Sua escolha está guardada. Dá para mudar até fechar." : `Escolha alguém em segredo${data.round.endsLabel ? ` até as ${data.round.endsLabel}` : ""}.`, feito: Boolean(data.choice) },
     data.anon.open && { tab: "perguntas", ic: K[data.anon.kind].ic, cor: "verde", titulo: data.anon.pairs ? "Elogio sorteado" : `Rodada de ${K[data.anon.kind].round}`, texto: data.anon.pairs && data.partner ? `Você elogia ${data.partner.name}!` : "Mande a sua, sem o seu nome.", feito: data.inRound > 0 },
@@ -96,8 +99,8 @@ export default function Home() {
   const pisca = t => abertas.some(o => o.tab === t && !o.feito) || (t === "perguntas" && pending.length > 0);
   const inicio = (<>
     <div className="card"><h2>Oi, {data.name} 🌻</h2><p>Aqui você conhece as pessoas do grupo sem exposição. Nada que você escolhe aparece para os outros sem o seu aceite.</p></div>
-    {abertas.length > 0 ? <>{abertas.map(o => <button key={o.tab} className={`aberta ${o.cor} ${o.feito ? "feito" : ""}`} onClick={() => { setTab(o.tab); window.scrollTo(0, 0); }}>
-      <span className="ab-ic">{o.ic}</span><span className="ab-tx"><small>{o.feito ? "✓ Você já participou" : <><i className="ponto" />{o.tab === "jogos" && dia.invited ? "Responda agora" : "Aberta agora"}</>}</small><b>{o.titulo}</b><span>{o.texto}</span></span><span className="ab-go">›</span></button>)}</>
+    {abertas.length > 0 ? <>{abertas.map(o => <button key={o.titulo} className={`aberta ${o.cor} ${o.feito ? "feito" : ""}`} onClick={() => { setTab(o.tab); window.scrollTo(0, 0); }}>
+      <span className="ab-ic">{o.ic}</span><span className="ab-tx"><small>{o.feito ? "✓ Você já participou" : <><i className="ponto" />{o.agora || (o.tab === "jogos" && dia.invited) ? "Responda agora" : "Aberta agora"}</>}</small><b>{o.titulo}</b><span>{o.texto}</span></span><span className="ab-go">›</span></button>)}</>
       : <div className="card"><h2>Agora</h2><p>Nenhuma rodada aberta no momento. A moderadora avisa no grupo quando abrir.</p></div>}
     {pending.length > 0 && <button className="aberta rosa" onClick={() => { setTab("perguntas"); window.scrollTo(0, 0); }}><span className="ab-ic">💬</span><span className="ab-tx"><small><i className="ponto" />Para você</small><b>{pending.length === 1 ? "Chegou uma mensagem anônima" : `Chegaram ${pending.length} mensagens anônimas`}</b><span>Toque para ler.</span></span><span className="ab-go">›</span></button>}
     {data.mission.phase === "jogo" && data.myMission && <div className="card"><div className="msg rose">🤝 Você tem uma missão em dupla com {data.myMission.mates.join(" e ")}! Veja na aba Missão.</div></div>}
@@ -106,6 +109,14 @@ export default function Home() {
 
   const match = (<div className="card"><h2>Match secreto{data.round.open ? ` · rodada ${data.round.number}` : ""}</h2>
     {data.matches.length > 0 && <div className="msg sage">🎉 Na rodada {data.lastClosed} você deu match com <b>{data.matches.join(", ")}</b>!</div>}
+    {data.pv.map(m => <div key={m.id} className={m.mine === null ? "convite" : "msg"}>
+      <b>💌 Você e {m.name}</b>
+      {m.mine === null && <><span>{m.name} pode chamar você no privado do WhatsApp?</span>
+        <div className="row"><button className="btn aceito" onClick={() => act("match_pv", { id: m.id, on: true }, "Autorizado")}>Autorizo</button><button className="btn ghost" onClick={() => act("match_pv", { id: m.id, on: false }, "Tudo bem, fica como está")}>Agora não</button></div>
+        <small>Vale só entre vocês dois, mesmo que o privado não esteja liberado no grupo.</small></>}
+      {m.mine !== null && <><div style={{ margin: "6px 0" }}>{m.mine ? `✅ Você autorizou ${m.name} a chamar você no privado.` : `Você ainda não autorizou ${m.name} a chamar você no privado.`}</div>
+        <button className="btn small ghost" onClick={() => act("match_pv", { id: m.id, on: !m.mine }, m.mine ? "Autorização retirada" : "Autorizado")}>{m.mine ? "Retirar autorização" : "Autorizar agora"}</button></>}
+      <div style={{ marginTop: 10 }}>{m.other ? m.mine ? <>💬 <b>Os dois autorizaram!</b> Quem quiser dá o primeiro oi no privado.</> : <>✅ <b>{m.name} autorizou você.</b> Se quiser, pode chamar no privado.</> : `⏳ ${m.name} ainda não autorizou você. Espere a autorização antes de chamar no privado.`}</div></div>)}
     {data.round.open ? (<>
       <p>{data.round.endsLabel && <b>Aberta até as {data.round.endsLabel}. </b>}Escolha <b>uma</b> pessoa que você gostaria de conhecer melhor, ou ninguém. Se ela também escolher você, os dois recebem o aviso quando a rodada fechar. Se não, ninguém fica sabendo.</p>
       <div className="people">{data.people.map((p, i) => <button key={p.id} className={`person ${String(choice) === String(p.id) ? "sel" : ""}`} onClick={() => setChoice(p.id)}>{av(p.name, i)}<b>{p.name}</b></button>)}</div>
