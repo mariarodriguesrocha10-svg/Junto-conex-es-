@@ -63,7 +63,8 @@ export default function Moderar() {
   if (!d) return <Shell toast={toast}><p className="note">Carregando…</p></Shell>;
   const site = d.site || window.location.origin; // sempre o endereço principal do app
   const copy = t => copyText(t).then(() => show("Copiado"), () => show("Não deu para copiar. Segure o dedo no texto e copie."));
-  const invite = (n, c) => `Oi, ${n}! 🌻 Seu acesso ao Juntô Conexões (match secreto e perguntas anônimas do grupo):\n${site}\nSeu código pessoal: ${c}\nNão passe para ninguém, ele é só seu.`;
+  const invite = (n, c) => `Oi, ${n}! 🌻 Este é o seu acesso ao *Juntô Conexões*, o aplicativo do nosso grupo para a gente se conhecer melhor, sem exposição.\n\n👉 Entre aqui: ${site}\n🔑 Seu código: *${c}*\nEle é só seu, não passe para ninguém.\n\n*O que tem lá dentro:*\n💌 *Match secreto:* você escolhe alguém em segredo. Só se a pessoa também escolher você, os dois ficam sabendo.\n🤫 *Mensagens anônimas:* pergunta, elogio ou cantada, sem o seu nome.\n🤝 *Missão em dupla:* o app sorteia uma dupla para uma missão leve no grupo.\n🔥 *Abre o Jogo!:* uma pessoa sorteada responde às perguntas do grupo, se ela aceitar.\n\nVocê só participa do que quiser. Eu aviso no grupo quando abrir cada rodada. 💛`;
+  const inviteCurto = (n, c) => `Oi, ${n}! 🌻 Seu acesso ao Juntô Conexões:\n${site}\nSeu código pessoal: ${c}\nNão passe para ninguém, ele é só seu.`;
 
   return (<Shell toast={toast}>
     <div className="card"><h2>Resumo</h2><div className="stats">
@@ -77,7 +78,7 @@ export default function Moderar() {
       <textarea value={names} onChange={e => setNames(e.target.value)} placeholder={"Ana\nBruno\nCarla"} />
       <div className="row" style={{ marginTop: 8 }}><button className="btn" onClick={async () => { const r = await act("add_people", { names }, "Participantes cadastrados"); if (r) { setCreated(r.created); setNames(""); } }}>Cadastrar</button></div>
       {created.length > 0 && <div style={{ marginTop: 10 }}><p><b>Mensagens prontas para mandar no privado:</b></p>
-        {created.map(c => <div key={c.code} className="msg">{invite(c.name, c.code)}<div className="row" style={{ marginTop: 6 }}><button className="btn small ghost" onClick={() => copy(invite(c.name, c.code))}>Copiar</button></div></div>)}</div>}
+        {created.map(c => <div key={c.code} className="msg"><div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}><b>{c.name} · {c.code}</b><button className="btn small" onClick={() => copy(invite(c.name, c.code))}>Copiar</button></div><details><summary>Ver a mensagem</summary>{invite(c.name, c.code)}</details></div>)}</div>}
     </div>
 
     {d.participants.length > 0 && (() => {
@@ -182,8 +183,8 @@ export default function Moderar() {
         <td>{showCodes ? <code>{p.code}</code> : "••••••"}</td>
         <td style={{ textAlign: "right" }}><button className="btn small ghost" onClick={async () => { const r = await act("new_code", { id: p.id }, "Novo código gerado"); if (r) setFresh({ id: p.id, code: r.code }); }}>Novo código</button>{" "}
           <button className="btn small ghost" onClick={() => window.confirm(`Remover ${p.name} e apagar os dados dessa pessoa?`) && act("remove_person", { id: p.id }, "Removida")}>Remover</button></td></tr>
-        {fresh?.id === p.id && <tr><td colSpan={4}><div className="msg sage"><b>Código novo de {p.name}.</b> O antigo não funciona mais. Copie e mande no WhatsApp:<div className="msg">{invite(p.name, fresh.code)}</div>
-          <div className="row"><button className="btn small" onClick={() => copy(invite(p.name, fresh.code))}>Copiar mensagem de {p.name}</button><button className="btn small ghost" onClick={() => setFresh(null)}>Fechar</button></div></div></td></tr>}</Fragment>)}</tbody></table>
+        {fresh?.id === p.id && <tr><td colSpan={4}><div className="msg sage"><b>Código novo de {p.name}.</b> O antigo não funciona mais. Copie e mande no WhatsApp:<div className="msg">{inviteCurto(p.name, fresh.code)}</div>
+          <div className="row"><button className="btn small" onClick={() => copy(inviteCurto(p.name, fresh.code))}>Copiar mensagem de {p.name}</button><button className="btn small ghost" onClick={() => setFresh(null)}>Fechar</button></div></div></td></tr>}</Fragment>)}</tbody></table>
     </div>
 
     <div className="card"><h2>Sua senha</h2>
