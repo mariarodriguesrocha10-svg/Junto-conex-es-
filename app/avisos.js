@@ -6,6 +6,8 @@ const toKey = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/"))
 const supported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const installed = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isSafari = () => /Version\/.*Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPT\/|GSA\//.test(navigator.userAgent);
+const Share = () => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3" /></svg>;
 const current = async () => { const r = supported() && await navigator.serviceWorker.getRegistration("/"); return r ? r.pushManager.getSubscription() : null; };
 
 export async function turnOff() {
@@ -14,7 +16,7 @@ export async function turnOff() {
 
 /** Na tela de início, aparece só para quem ainda não decidiu. Em Regras, fica sempre. */
 export default function Avisos({ show, always }) {
-  const [st, setSt] = useState(null); const [busy, setBusy] = useState(false);
+  const [st, setSt] = useState(null); const [busy, setBusy] = useState(false); const [step, setStep] = useState(0);
   useEffect(() => { (async () => {
     if (!supported()) return setSt(isApple() && !installed() ? "iphone" : "sem");
     if (Notification.permission === "denied") return setSt("bloqueado");
@@ -44,13 +46,23 @@ export default function Avisos({ show, always }) {
     finally { setBusy(false); }
   }
   const hide = () => { try { localStorage.setItem("avisos-depois", "1"); } catch {} setHid(true); };
-  return (<div className="card"><h2>🔔 Avisos no celular</h2>
-    {st === "on" && <><p>✅ Ligados. Você recebe um toque quando abrir uma rodada ou tiver novidade para você.</p><button className="btn small ghost" onClick={async () => { await turnOff(); setSt("off"); show("Avisos desligados"); }}>Desligar</button></>}
-    {st === "off" && <><p>Receba um toque quando abrir uma rodada ou tiver novidade para você. O aviso é discreto e não mostra nomes.</p>
-      <div className="row"><button className="btn" disabled={busy} onClick={on}>{busy ? "Ligando…" : "Quero receber"}</button>{!always && <button className="btn ghost" onClick={hide}>Agora não</button>}</div></>}
-    {st === "iphone" && <><p>No iPhone, primeiro coloque o app na tela de início:</p>
-      <ol className="steps"><li>Abra este endereço no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> (o quadrado com a seta para cima).</li><li>Escolha <b>Adicionar à Tela de Início</b>.</li><li>Abra pelo novo ícone, entre com o <b>seu código</b> e toque em <b>Quero receber</b>.</li></ol>
-      {!always && <button className="btn small ghost" onClick={hide}>Agora não</button>}</>}
+  // Primeiro a pergunta. Os passos do iPhone só aparecem, um por vez, para quem toca em Quero.
+  const ask = !always && (st === "off" || (st === "iphone" && !step));
+  const passos = [
+    ...(isSafari() ? [] : [<>Abra este endereço no <b>Safari</b></>]),
+    <>Toque em <b>Compartilhar</b> <Share /></>,
+    <>Toque em <b>Adicionar à Tela de Início</b></>,
+    <>Abra o Juntô pelo <b>ícone novo</b> e entre com o seu código</>,
+  ];
+  const dicas = [...(isSafari() ? [] : [""]), "Não achou? Toque antes nos três pontinhos (•••).", "Não achou? Role a lista ou toque em Ver mais.", "Lá dentro, toque em Quero mais uma vez. Pronto!"];
+  const n = Math.max(step, 1), last = n >= passos.length;
+  return (<div className="card"><h2>🔔 {ask ? "Quer receber um aviso quando abrir uma rodada?" : "Avisos no celular"}</h2>
+    {st === "on" && <><p>✅ Ligados. Você recebe um aviso quando abrir uma rodada ou tiver novidade para você.</p><button className="btn small ghost" onClick={async () => { await turnOff(); setSt("off"); show("Avisos desligados"); }}>Desligar</button></>}
+    {(st === "off" || (st === "iphone" && !step)) && <>{always && <p>Receba um aviso quando abrir uma rodada.</p>}
+      <div className="row"><button className="btn" disabled={busy} onClick={st === "off" ? on : () => setStep(1)}>{busy ? "Ligando…" : "Quero"}</button>{!always && <button className="btn ghost" onClick={hide}>Agora não</button>}</div></>}
+    {st === "iphone" && step > 0 && <><p>Passo {n} de {passos.length}</p>
+      <div className="passo-av">{passos[n - 1]}</div>{dicas[n - 1] && <p>{dicas[n - 1]}</p>}
+      <div className="row">{!last && <button className="btn" onClick={() => setStep(n + 1)}>Próximo</button>}<button className="btn ghost" onClick={() => setStep(n - 1)}>Voltar</button></div></>}
     {st === "bloqueado" && <p>Os avisos estão bloqueados neste celular. Para liberar, abra as configurações do navegador, procure este site e permita as notificações.</p>}
     {st === "sem" && <p>Este navegador não recebe avisos. Tente abrir pelo Chrome, ou pelo Safari no iPhone.</p>}</div>);
 }

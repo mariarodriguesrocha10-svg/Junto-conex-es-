@@ -67,3 +67,5 @@ table,tbody{display:block}tr{display:flex;flex-wrap:wrap;align-items:center;gap:
 .aberta.feito{border-width:1px}
 .person .tique{margin-left:auto;color:var(--rose);font-weight:800}
 .destaque{background:var(--rose-soft);border-radius:14px;padding:14px 16px;margin:12px 0;text-align:center}.destaque b{display:block;font-size:19px;color:var(--rose)}.destaque span{display:block;margin-top:4px;font-size:14.5px}
+
+.passo-av{font-size:18px;line-height:1.5;margin:8px 0;color:var(--ink)}.passo-av svg{vertical-align:-5px;color:#2477d4}
